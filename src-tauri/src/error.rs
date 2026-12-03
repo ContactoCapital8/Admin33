@@ -13,6 +13,15 @@ pub enum AppError {
     #[error("Error de integridad en base de datos: {0}")]
     Integridad(String),
 
+    #[error("Validación fallida: {0}")]
+    Validacion(String),
+
+    #[error("Regla de negocio incumplida: {0}")]
+    ReglaNegocio(String),
+
+    #[error("Registro no encontrado: {0}")]
+    NoEncontrado(String),
+
     #[error("Error de inicialización Tauri: {0}")]
     Tauri(String),
 }

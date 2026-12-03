@@ -1,4 +1,6 @@
+pub mod commands;
 pub mod db;
+pub mod domain;
 pub mod error;
 pub mod money;
 
@@ -67,7 +69,21 @@ pub fn run() {
             app.manage(db_manager);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![health_check, create_manual_backup])
+        .invoke_handler(tauri::generate_handler![
+            health_check,
+            create_manual_backup,
+            commands::listar_sucursales,
+            commands::crear_sucursal,
+            commands::actualizar_sucursal,
+            commands::listar_empleados,
+            commands::obtener_empleado_detalle,
+            commands::crear_empleado,
+            commands::actualizar_empleado,
+            commands::dar_baja_empleado,
+            commands::cambiar_salario,
+            commands::crear_recurrente,
+            commands::desactivar_recurrente
+        ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicación Tauri v2");
 }

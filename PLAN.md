@@ -24,13 +24,19 @@
 ---
 
 ## Etapa 1 — Núcleo y Bajas
-- [ ] Pruebas unitarias en Rust para validación de sucursales, historial salarial por vigencia, esquemas de pago y propagación de baja
-- [ ] CRUD de sucursales
-- [ ] CRUD de empleados con esquema de pago (`EFECTIVO`, `TARJETA`, `MIXTO`)
-- [ ] Gestión de historial salarial con `fecha_inicio` / `fecha_fin` sin alterar periodos pasados
-- [ ] Flujo de baja con propagación (cierre de `conceptos_recurrentes` futuros y congelamiento de saldo de préstamos)
-- [ ] Interfaz React oscura de alto contraste con navegación por teclado para Etapa 1
-- [ ] `cargo check`, `cargo test` y `git commit` de Etapa 1
+- [x] Pruebas unitarias en Rust para validación de sucursales, historial salarial por vigencia, esquemas de pago y propagación de baja (4 pruebas en `domain::tests`, 11/11 totales aprobadas)
+- [x] CRUD de sucursales (impidiendo desactivar sucursales con personal activo)
+- [x] CRUD de empleados con esquema de pago (`EFECTIVO`, `TARJETA`, `MIXTO`) y alta atómica con salario inicial
+- [x] Gestión de historial salarial con `fecha_inicio` / `fecha_fin` sin alterar periodos pasados (`CERRADO`)
+- [x] Flujo de baja con propagación (cierre de salario vigente, cierre de `conceptos_recurrentes` futuros y congelamiento de saldo de préstamos a `CONGELADO_BAJA`)
+- [x] Interfaz React oscura de alto contraste con navegación por teclado (`Alt+1/2/3`, `/`, `Ctrl+N`, `↑`/`↓`, `Esc`)
+- [x] `cargo check`, `cargo test`, `npm run build` y `git commit` de Etapa 1
+
+### Decisiones técnicas (Etapa 1)
+- **Conversión exacta en frontend:** [nucleo.ts](file:///d:/ARIS/Documents/12.-%20RH/src/types/nucleo.ts) usa `parsePesosACentavos` mediante separación de cadena (sin `parseFloat` / aritmética de punto flotante) para enviar centavos enteros exactos a Rust.
+- **Protección contra retroactividad salarial:** `cambiar_salario` en [salarios.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/salarios.rs) cierra automáticamente la vigencia previa en `nueva_fecha - 1 día` (sin solapamientos) y bloquea cambios con fecha anterior o igual al fin de un periodo ya `CERRADO` con recibo emitido.
+- **Propagación atómica en baja:** `dar_baja_empleado` en [empleados.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/empleados.rs) ejecuta el cambio de estado, cierre de salario, cierre de recurrentes, congelamiento de préstamos (`CONGELADO_BAJA`) y registro en `audit_log` dentro de una única transacción SQLite.
+- **Siguiente paso:** Esperar confirmación explícita del usuario para iniciar la **Etapa 2 — Incidencias y Préstamos**.
 
 ---
 
