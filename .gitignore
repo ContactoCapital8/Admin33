@@ -1,0 +1,28 @@
+# Respaldos y bases de datos SQLite locales
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Rust / Cargo / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Node / Vite / Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Archivos temporales y logs
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+.env
+.env.*

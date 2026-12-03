@@ -1,0 +1,73 @@
+pub mod db;
+pub mod error;
+pub mod money;
+
+use serde::Serialize;
+use tauri::{Manager, State};
+
+use crate::db::{DbHealthSnapshot, DbManager};
+use crate::error::AppResult;
+
+#[derive(Debug, Serialize)]
+pub struct SystemHealth {
+    pub app_version: String,
+    pub db_path: String,
+    pub backups_dir: String,
+    pub journal_mode: String,
+    pub foreign_keys_enabled: bool,
+    pub integrity_ok: bool,
+    pub integrity_message: String,
+    pub schema_version: i64,
+    pub applied_migrations: usize,
+    pub last_backup_path: Option<String>,
+    pub total_backups: usize,
+    pub offline_mode: bool,
+}
+
+impl SystemHealth {
+    fn from_snapshot(snap: DbHealthSnapshot, app_version: String) -> Self {
+        Self {
+            app_version,
+            db_path: snap.db_path,
+            backups_dir: snap.backups_dir,
+            journal_mode: snap.journal_mode,
+            foreign_keys_enabled: snap.foreign_keys_enabled,
+            integrity_ok: snap.integrity_ok,
+            integrity_message: snap.integrity_message,
+            schema_version: snap.schema_version,
+            applied_migrations: snap.applied_migrations,
+            last_backup_path: snap.last_backup_path,
+            total_backups: snap.total_backups,
+            offline_mode: true,
+        }
+    }
+}
+
+/// Verifica la conexión con el backend Rust, la integridad SQLite y el estado de respaldos.
+#[tauri::command]
+fn health_check(app: tauri::AppHandle, db: State<'_, DbManager>) -> AppResult<SystemHealth> {
+    let snap = db.health_snapshot()?;
+    let version = app.package_info().version.to_string();
+    Ok(SystemHealth::from_snapshot(snap, version))
+}
+
+/// Genera un respaldo local rotativo bajo demanda en la subcarpeta `backups/`.
+#[tauri::command]
+fn create_manual_backup(db: State<'_, DbManager>) -> AppResult<String> {
+    db.create_manual_backup()
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let data_dir = app.path().app_local_data_dir()?;
+            let (db_manager, _startup_snapshot) = DbManager::initialize_at(&data_dir)
+                .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
+            app.manage(db_manager);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![health_check, create_manual_backup])
+        .run(tauri::generate_context!())
+        .expect("Error al ejecutar la aplicación Tauri v2");
+}
