@@ -7,6 +7,24 @@ use crate::domain::empleados::{
     obtener_empleado_detalle as domain_obtener_empleado_detalle, ActualizarEmpleadoInput,
     BajaResultado, CrearEmpleadoInput, DarBajaEmpleadoInput, EmpleadoDetalle, EmpleadoResumen,
 };
+use crate::domain::incidencias::{
+    confirmar_pegado_incidencias as domain_confirmar_pegado_incidencias,
+    crear_incidencia as domain_crear_incidencia, eliminar_incidencia as domain_eliminar_incidencia,
+    listar_incidencias_periodo as domain_listar_incidencias_periodo,
+    previsualizar_pegado_incidencias as domain_previsualizar_pegado_incidencias,
+    CrearIncidenciaInput, IncidenciaDetalle, PegadoPreview,
+};
+use crate::domain::periodos::{
+    crear_periodo as domain_crear_periodo, listar_periodos as domain_listar_periodos,
+    CrearPeriodoInput, Periodo,
+};
+use crate::domain::prestamos::{
+    crear_prestamo as domain_crear_prestamo, listar_prestamos as domain_listar_prestamos,
+    obtener_estado_cuenta_prestamo as domain_obtener_estado_cuenta_prestamo,
+    pausar_prestamo as domain_pausar_prestamo, reanudar_prestamo as domain_reanudar_prestamo,
+    registrar_abono_directo as domain_registrar_abono_directo, CrearPrestamoInput,
+    EstadoCuentaPrestamo, PrestamoResumen, RegistrarAbonoInput,
+};
 use crate::domain::recurrentes::{
     crear_recurrente as domain_crear_recurrente,
     desactivar_recurrente as domain_desactivar_recurrente, ConceptoRecurrente,
@@ -105,4 +123,110 @@ pub fn desactivar_recurrente(
     motivo: String,
 ) -> AppResult<ConceptoRecurrente> {
     db.with_conn(|conn| domain_desactivar_recurrente(conn, id, &fecha_fin, &motivo))
+}
+
+#[tauri::command]
+pub fn listar_periodos(db: State<'_, DbManager>) -> AppResult<Vec<Periodo>> {
+    db.with_conn(|conn| domain_listar_periodos(conn))
+}
+
+#[tauri::command]
+pub fn crear_periodo(db: State<'_, DbManager>, input: CrearPeriodoInput) -> AppResult<Periodo> {
+    db.with_conn(|conn| domain_crear_periodo(conn, input))
+}
+
+#[tauri::command]
+pub fn listar_incidencias_periodo(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+    sucursal_id: Option<i64>,
+    empleado_id: Option<i64>,
+) -> AppResult<Vec<IncidenciaDetalle>> {
+    db.with_conn(|conn| domain_listar_incidencias_periodo(conn, periodo_id, sucursal_id, empleado_id))
+}
+
+#[tauri::command]
+pub fn crear_incidencia(
+    db: State<'_, DbManager>,
+    input: CrearIncidenciaInput,
+) -> AppResult<IncidenciaDetalle> {
+    db.with_conn(|conn| domain_crear_incidencia(conn, input))
+}
+
+#[tauri::command]
+pub fn eliminar_incidencia(
+    db: State<'_, DbManager>,
+    incidencia_id: i64,
+    motivo: String,
+) -> AppResult<()> {
+    db.with_conn(|conn| domain_eliminar_incidencia(conn, incidencia_id, &motivo))
+}
+
+#[tauri::command]
+pub fn previsualizar_pegado_incidencias(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+    texto_tabla: String,
+) -> AppResult<PegadoPreview> {
+    db.with_conn(|conn| domain_previsualizar_pegado_incidencias(conn, periodo_id, &texto_tabla))
+}
+
+#[tauri::command]
+pub fn confirmar_pegado_incidencias(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+    texto_tabla: String,
+) -> AppResult<usize> {
+    db.with_conn(|conn| domain_confirmar_pegado_incidencias(conn, periodo_id, &texto_tabla))
+}
+
+#[tauri::command]
+pub fn listar_prestamos(
+    db: State<'_, DbManager>,
+    empleado_id: Option<i64>,
+    estado: Option<String>,
+) -> AppResult<Vec<PrestamoResumen>> {
+    db.with_conn(|conn| domain_listar_prestamos(conn, empleado_id, estado.as_deref()))
+}
+
+#[tauri::command]
+pub fn crear_prestamo(
+    db: State<'_, DbManager>,
+    input: CrearPrestamoInput,
+) -> AppResult<PrestamoResumen> {
+    db.with_conn(|conn| domain_crear_prestamo(conn, input))
+}
+
+#[tauri::command]
+pub fn pausar_prestamo(
+    db: State<'_, DbManager>,
+    prestamo_id: i64,
+    motivo: String,
+) -> AppResult<PrestamoResumen> {
+    db.with_conn(|conn| domain_pausar_prestamo(conn, prestamo_id, &motivo))
+}
+
+#[tauri::command]
+pub fn reanudar_prestamo(
+    db: State<'_, DbManager>,
+    prestamo_id: i64,
+    motivo: String,
+) -> AppResult<PrestamoResumen> {
+    db.with_conn(|conn| domain_reanudar_prestamo(conn, prestamo_id, &motivo))
+}
+
+#[tauri::command]
+pub fn registrar_abono_directo(
+    db: State<'_, DbManager>,
+    input: RegistrarAbonoInput,
+) -> AppResult<EstadoCuentaPrestamo> {
+    db.with_conn(|conn| domain_registrar_abono_directo(conn, input))
+}
+
+#[tauri::command]
+pub fn obtener_estado_cuenta_prestamo(
+    db: State<'_, DbManager>,
+    prestamo_id: i64,
+) -> AppResult<EstadoCuentaPrestamo> {
+    db.with_conn(|conn| domain_obtener_estado_cuenta_prestamo(conn, prestamo_id))
 }

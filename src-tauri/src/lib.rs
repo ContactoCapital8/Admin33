@@ -82,7 +82,20 @@ pub fn run() {
             commands::dar_baja_empleado,
             commands::cambiar_salario,
             commands::crear_recurrente,
-            commands::desactivar_recurrente
+            commands::desactivar_recurrente,
+            commands::listar_periodos,
+            commands::crear_periodo,
+            commands::listar_incidencias_periodo,
+            commands::crear_incidencia,
+            commands::eliminar_incidencia,
+            commands::previsualizar_pegado_incidencias,
+            commands::confirmar_pegado_incidencias,
+            commands::listar_prestamos,
+            commands::crear_prestamo,
+            commands::pausar_prestamo,
+            commands::reanudar_prestamo,
+            commands::registrar_abono_directo,
+            commands::obtener_estado_cuenta_prestamo
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicación Tauri v2");

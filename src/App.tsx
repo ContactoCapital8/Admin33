@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/nucleo";
 import { EmpleadosView } from "./components/EmpleadosView";
+import { IncidenciasView } from "./components/IncidenciasView";
+import { PrestamosView } from "./components/PrestamosView";
 import { SistemaView } from "./components/SistemaView";
 import { SucursalesView } from "./components/SucursalesView";
 import type { Sucursal, SystemHealth } from "./types/nucleo";
 
-type ModuloActivo = "EMPLEADOS" | "SUCURSALES" | "SISTEMA";
+type ModuloActivo = "EMPLEADOS" | "SUCURSALES" | "INCIDENCIAS" | "PRESTAMOS" | "SISTEMA";
 
 export function App() {
   const [modulo, setModulo] = useState<ModuloActivo>("EMPLEADOS");
@@ -35,6 +37,12 @@ export function App() {
         e.preventDefault();
         setModulo("SUCURSALES");
       } else if (e.altKey && e.key === "3") {
+        e.preventDefault();
+        setModulo("INCIDENCIAS");
+      } else if (e.altKey && e.key === "4") {
+        e.preventDefault();
+        setModulo("PRESTAMOS");
+      } else if (e.altKey && e.key === "5") {
         e.preventDefault();
         setModulo("SISTEMA");
       }
@@ -66,11 +74,11 @@ export function App() {
               </span>
             </div>
 
-            <nav className="flex items-center gap-1.5">
+            <nav className="flex flex-wrap items-center gap-1.5">
               <NavTab
                 active={modulo === "EMPLEADOS"}
                 onClick={() => setModulo("EMPLEADOS")}
-                label="Empleados y Salarios"
+                label="Empleados"
                 shortcut="Alt+1"
               />
               <NavTab
@@ -80,10 +88,22 @@ export function App() {
                 shortcut="Alt+2"
               />
               <NavTab
+                active={modulo === "INCIDENCIAS"}
+                onClick={() => setModulo("INCIDENCIAS")}
+                label="Incidencias"
+                shortcut="Alt+3"
+              />
+              <NavTab
+                active={modulo === "PRESTAMOS"}
+                onClick={() => setModulo("PRESTAMOS")}
+                label="Préstamos"
+                shortcut="Alt+4"
+              />
+              <NavTab
                 active={modulo === "SISTEMA"}
                 onClick={() => setModulo("SISTEMA")}
-                label="SQLite y Respaldos"
-                shortcut="Alt+3"
+                label="SQLite"
+                shortcut="Alt+5"
               />
             </nav>
           </div>
@@ -103,6 +123,8 @@ export function App() {
         {modulo === "SUCURSALES" && (
           <SucursalesView sucursales={sucursales} onRefresh={cargarSucursales} />
         )}
+        {modulo === "INCIDENCIAS" && <IncidenciasView sucursales={sucursales} />}
+        {modulo === "PRESTAMOS" && <PrestamosView />}
         {modulo === "SISTEMA" && <SistemaView />}
       </main>
     </div>

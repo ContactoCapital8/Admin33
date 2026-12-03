@@ -41,11 +41,18 @@
 ---
 
 ## Etapa 2 — Incidencias y Préstamos
-- [ ] Pruebas unitarias en Rust de cálculo de incidencias, parser de pegado desde Excel y aritmética exacta de préstamos/abonos
-- [ ] Registro ágil de incidencias (faltas, retardos, permisos, horas extra, bonos, descuentos) y pegado de tablas (`Ctrl+V`)
-- [ ] Módulo de préstamos y vales: alta, abono periódico automático, pausa de abono y estado de cuenta
-- [ ] Interfaz React correspondiente y validación completa
-- [ ] `cargo check`, `cargo test` y `git commit` de Etapa 2
+- [x] Pruebas unitarias en Rust de cálculo de incidencias, parser de pegado desde Excel y aritmética exacta de préstamos/abonos (13/13 pruebas aprobadas)
+- [x] Gestión de periodos en `BORRADOR` y registro ágil de incidencias (faltas, retardos, permisos, horas extra, bonos, descuentos, incapacidades, vacaciones)
+- [x] Pegado de tablas desde Excel (`Ctrl+V`) con previsualización fila por fila e importación atómica validada en Rust
+- [x] Módulo de préstamos y vales: alta con folio único, cálculo de abono periódico automático, pausa/reanudación auditada, abono directo/liquidación y estado de cuenta
+- [x] Interfaz React correspondiente (`IncidenciasView` y `PrestamosView`) con validación completa (`npm run build`, `cargo check`, `cargo test`)
+- [x] `cargo check`, `cargo test` y `git commit` de Etapa 2
+
+### Decisiones técnicas (Etapa 2)
+- **Parser sin flotantes (`parse_escalado_100`):** Tanto cantidades fraccionarias de incidencias (centésimas) como montos en pesos (centavos) se parsean con `rust_decimal::Decimal` en [money.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/money.rs) antes de convertirse a `i64`.
+- **Pegado Excel todo-o-nada:** `previsualizar_pegado_incidencias` en [incidencias.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/incidencias.rs) acepta TSV/CSV/`,`, normaliza sinónimos (`HE`, `F`, `PSG`, etc.) y fechas `DD/MM/YYYY` o `YYYY-MM-DD`; `confirmar_pegado_incidencias` exige 0 filas con error y periodo en `BORRADOR`.
+- **Estado de préstamos congelados:** `registrar_abono_directo` en [prestamos.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/prestamos.rs) bloquea abonos ordinarios a préstamos `CONGELADO_BAJA` (salvo origen `LIQUIDACION_BAJA`) y liquida automáticamente el folio cuando el saldo llega a 0.
+- **Siguiente paso:** Esperar confirmación explícita del usuario para iniciar la **Etapa 3 — Motor de Pre-nómina y Auditor de Contadora**.
 
 ---
 
