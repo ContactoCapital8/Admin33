@@ -1,3 +1,4 @@
+pub mod analitica;
 pub mod audit;
 pub mod conciliacion;
 pub mod empleados;
@@ -9,7 +10,9 @@ pub mod pdf_recibos;
 pub mod periodos;
 pub mod prestamos;
 pub mod recurrentes;
+pub mod reportes;
 pub mod salarios;
+pub mod seguridad;
 pub mod sucursales;
 
 use chrono::NaiveDate;
@@ -1371,6 +1374,224 @@ mod tests {
                 },
             )
             .is_err());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn reportes_xlsx_con_formulas_analitica_y_seguridad_cifrada() {
+        use std::path::Path;
+
+        use calamine::{open_workbook_auto, Reader};
+
+        use crate::domain::analitica::obtener_tablero_analitica;
+        use crate::domain::incidencias::{crear_incidencia, CrearIncidenciaInput};
+        use crate::domain::nomina::{calcular_prenomina_periodo, cerrar_periodo};
+        use crate::domain::periodos::{crear_periodo, CrearPeriodoInput};
+        use crate::domain::prestamos::{crear_prestamo, CrearPrestamoInput};
+        use crate::domain::reportes::exportar_nomina_xlsx_periodo;
+        use crate::domain::seguridad::{
+            cambiar_estado_usuario, crear_usuario_local, enmascarar_dato_sensible,
+            exigir_rol, exportar_respaldo_cifrado, hash_password, iniciar_sesion_local,
+            verificar_respaldo_cifrado, verify_password, CrearUsuarioInput, SessionState,
+        };
+
+        // 1. Hashing de contraseñas y enmascaramiento.
+        let hash = hash_password("ClaveSegura123").unwrap();
+        assert!(verify_password("ClaveSegura123", &hash));
+        assert!(!verify_password("OtraClave", &hash));
+        assert_eq!(enmascarar_dato_sensible("ABCD123456HDF"), "*********6HDF");
+
+        let tmp = TempDir::new().unwrap();
+        let (db, _) = DbManager::initialize_at(tmp.path()).unwrap();
+
+        db.with_conn(|conn| {
+            let suc1 = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "S01".into(),
+                    nombre: "Norte".into(),
+                    direccion: "".into(),
+                },
+            )?;
+            let suc2 = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "S02".into(),
+                    nombre: "Sur".into(),
+                    direccion: "".into(),
+                },
+            )?;
+
+            let e1 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-01".into(),
+                    nombre_completo: "Ana Norte".into(),
+                    curp: Some("CURP123456".into()),
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc1.id,
+                    puesto: "Cajera".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 450_000,
+                    sueldo_diario_centavos: Some(30_000),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+            let e2 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-02".into(),
+                    nombre_completo: "Luis Sur".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc2.id,
+                    puesto: "Chofer".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "TARJETA".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    banco: "BBVA".into(),
+                    clabe_o_cuenta: "123".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 300_000,
+                    sueldo_diario_centavos: Some(20_000),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+
+            let per = crear_periodo(
+                conn,
+                CrearPeriodoInput {
+                    codigo: "2026-Q09".into(),
+                    nombre: "1ra Quincena May".into(),
+                    tipo_periodo: "QUINCENAL".into(),
+                    fecha_inicio: "2026-05-01".into(),
+                    fecha_fin: "2026-05-15".into(),
+                    fecha_pago: "2026-05-15".into(),
+                    dias_periodo: 15,
+                },
+            )?;
+
+            crear_incidencia(
+                conn,
+                CrearIncidenciaInput {
+                    empleado_id: e1.empleado.id,
+                    periodo_id: per.id,
+                    tipo: "FALTA".into(),
+                    fecha: "2026-05-05".into(),
+                    cantidad_centesimas: 100,
+                    monto_centavos: 0,
+                    descripcion: "Falta".into(),
+                },
+            )?;
+            crear_prestamo(
+                conn,
+                CrearPrestamoInput {
+                    empleado_id: e2.empleado.id,
+                    folio: Some("PR-500".into()),
+                    tipo: "PRESTAMO".into(),
+                    monto_total_centavos: 100_000,
+                    abono_periodico_centavos: 25_000,
+                    fecha_otorgamiento: "2026-05-01".into(),
+                    notas: "".into(),
+                },
+            )?;
+
+            let _ = calcular_prenomina_periodo(conn, per.id)?;
+            let _ = cerrar_periodo(conn, per.id, "Cierre Mayo")?;
+
+            // 2. Exportación Excel con fórmulas y lectura verificada con calamine.
+            let exp_dir = tmp.path().join("exports");
+            let info_xlsx = exportar_nomina_xlsx_periodo(conn, per.id, &exp_dir)?;
+            assert_eq!(info_xlsx.total_recibos, 2);
+            assert!(Path::new(&info_xlsx.ruta_archivo).exists());
+
+            let wb = open_workbook_auto(&info_xlsx.ruta_archivo).unwrap();
+            let hojas = wb.sheet_names();
+            assert_eq!(
+                hojas,
+                &["Nomina_Detalle", "Resumen_Sucursales", "Bitacora_Audit"]
+            );
+
+            // 3. Analítica local exacta en enteros.
+            let tab = obtener_tablero_analitica(conn, Some(per.id))?;
+            assert_eq!(tab.costo_por_sucursal.len(), 2);
+            assert_eq!(tab.ausentismo_por_sucursal.len(), 1);
+            assert_eq!(tab.ausentismo_por_sucursal[0].faltas_centesimas, 100);
+            assert_eq!(tab.rotacion.activos_actuales, 2);
+            assert_eq!(tab.cartera_prestamos.total_otorgado_centavos, 100_000);
+            assert_eq!(tab.cartera_prestamos.total_recuperado_centavos, 25_000);
+            assert_eq!(tab.cartera_prestamos.saldo_activo_centavos, 75_000);
+            assert_eq!(tab.evolucion_periodos.len(), 1);
+
+            // 4. Control de acceso local con roles y respaldo cifrado AES-256-GCM.
+            let session = SessionState::default();
+            // Primer usuario no puede ser CONSULTA.
+            assert!(crear_usuario_local(
+                conn,
+                &session,
+                CrearUsuarioInput {
+                    username: "consulta1".into(),
+                    nombre_completo: "Invitado".into(),
+                    rol: "CONSULTA".into(),
+                    password: "Password123".into(),
+                },
+            )
+            .is_err());
+
+            let admin = crear_usuario_local(
+                conn,
+                &session,
+                CrearUsuarioInput {
+                    username: "admin".into(),
+                    nombre_completo: "Administrador".into(),
+                    rol: "ADMIN".into(),
+                    password: "AdminPass123".into(),
+                },
+            )?;
+            assert_eq!(admin.rol, "ADMIN");
+
+            // Sin login, exigir_rol rechaza.
+            assert!(exigir_rol(conn, &session, &["ADMIN"]).is_err());
+
+            let ses = iniciar_sesion_local(conn, &session, "admin", "AdminPass123")?;
+            assert!(ses.autenticado);
+            assert!(exigir_rol(conn, &session, &["ADMIN"]).is_ok());
+
+            // Admin crea usuario CONSULTA y no se puede desactivar el último admin.
+            let cons = crear_usuario_local(
+                conn,
+                &session,
+                CrearUsuarioInput {
+                    username: "auditor".into(),
+                    nombre_completo: "Auditor Consulta".into(),
+                    rol: "CONSULTA".into(),
+                    password: "AuditPass123".into(),
+                },
+            )?;
+            assert!(cambiar_estado_usuario(conn, &session, admin.id, false).is_err());
+
+            // Iniciar sesión como CONSULTA bloquea permisos ADMIN/NOMINA.
+            let _ = iniciar_sesion_local(conn, &session, &cons.username, "AuditPass123")?;
+            assert!(exigir_rol(conn, &session, &["ADMIN", "NOMINA"]).is_err());
+            assert!(exigir_rol(conn, &session, &["CONSULTA", "ADMIN"]).is_ok());
+
+            // Respaldo cifrado AES-256-GCM (.rhbak).
+            let bak_dir = tmp.path().join("cifrados");
+            let bak = exportar_respaldo_cifrado(conn, &bak_dir, "LlaveMaestra#2026")?;
+            assert!(Path::new(&bak.ruta_archivo).exists());
+            assert!(verificar_respaldo_cifrado(Path::new(&bak.ruta_archivo), "ClaveMala").is_err());
+            let plain_len =
+                verificar_respaldo_cifrado(Path::new(&bak.ruta_archivo), "LlaveMaestra#2026")?;
+            assert!(plain_len > 4096);
             Ok(())
         })
         .unwrap();

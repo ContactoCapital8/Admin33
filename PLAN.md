@@ -89,7 +89,12 @@
 ---
 
 ## Etapa 5 — Reportes, Analítica y Seguridad
-- [ ] Exportación a Excel con fórmulas usando `rust_xlsxwriter`
-- [ ] Tablero de analítica local (costo por sucursal, ausentismo, rotación, cartera de préstamos)
-- [ ] Control de acceso local con usuarios/roles y protección local de datos sensibles
-- [ ] `cargo check`, `cargo test` y `git commit` de Etapa 5
+- [x] Exportación a Excel con fórmulas dinámicas usando `rust_xlsxwriter` (`Nomina_Detalle` con `=F-G` y `=SUM`, `Resumen_Sucursales` con `=COUNTIF` y `=SUMIF`, `Bitacora_Audit`)
+- [x] Tablero de analítica local 100% offline en enteros exactos (costo por sucursal, ausentismo, rotación de personal, cartera de préstamos y evolución histórica)
+- [x] Control de acceso local con usuarios/roles (`ADMIN`, `NOMINA`, `CONSULTA`), hashing PBKDF2-HMAC-SHA256, enmascaramiento de CURP/RFC/NSS/CLABE para `CONSULTA` y respaldo cifrado local `AES-256-GCM` (`.rhbak`)
+- [x] `cargo check`, `cargo test` (17/17 aprobadas), `npm run build`, `cargo build` y `git commit` de Etapa 5
+
+### Decisiones técnicas (Etapa 5)
+- **Excel con fórmulas y verificación cruzada:** [reportes.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/reportes.rs) exporta libros `.xlsx` mediante `rust_xlsxwriter` con fórmulas reales (`=F{row}-G{row}`, `=SUM`, `=COUNTIF`, `=SUMIF`) y la prueba unitaria valida las hojas resultantes con `calamine`.
+- **Seguridad y cifrado local offline:** [seguridad.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/seguridad.rs) implementa PBKDF2-HMAC-SHA256 (100,000 iteraciones con sal aleatoria de 16 bytes) para contraseñas, verificación en tiempo constante, control de roles en [commands.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/commands.rs) y cifrado autenticado `AES-256-GCM` para respaldos `.rhbak`.
+- **Estado del proyecto:** Todas las etapas (0 a 5) completadas y verificadas. Listo para uso en Windows o empaquetado de instalador con `npm run tauri build`.

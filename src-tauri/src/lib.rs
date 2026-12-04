@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::{Manager, State};
 
 use crate::db::{DbHealthSnapshot, DbManager};
+use crate::domain::seguridad::SessionState;
 use crate::error::AppResult;
 
 #[derive(Debug, Serialize)]
@@ -67,6 +68,7 @@ pub fn run() {
             let (db_manager, _startup_snapshot) = DbManager::initialize_at(&data_dir)
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
             app.manage(db_manager);
+            app.manage(SessionState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -118,7 +120,17 @@ pub fn run() {
             commands::imprimir_lote_escpos,
             commands::reportar_atasco_lote,
             commands::abrir_pdf_generado,
-            commands::leer_pdf_generado_bytes
+            commands::leer_pdf_generado_bytes,
+            commands::exportar_nomina_xlsx,
+            commands::obtener_tablero_analitica,
+            commands::estado_sesion_actual,
+            commands::iniciar_sesion_local,
+            commands::cerrar_sesion_local,
+            commands::listar_usuarios_locales,
+            commands::crear_usuario_local,
+            commands::cambiar_estado_usuario,
+            commands::exportar_respaldo_cifrado,
+            commands::verificar_respaldo_cifrado
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicación Tauri v2");
