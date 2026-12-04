@@ -1,4 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Building2,
+  CreditCard,
+  History,
+  Repeat,
+  Search,
+  UserCheck,
+  UserPlus,
+  UserX,
+} from "lucide-react";
 import { api } from "../api/nucleo";
 import {
   centavosAInputStr,
@@ -15,13 +26,14 @@ import {
 import { NuevoEmpleadoModal } from "./NuevoEmpleadoModal";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import {
-  badgeClass,
   btnClass,
+  cardClass,
   EmptyState,
   inputClass,
   LoadingBlock,
   selectClass,
   ShortcutBar,
+  StatusBadge,
 } from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
@@ -33,6 +45,13 @@ interface Props {
 }
 
 type TabFicha = "DATOS" | "SALARIOS" | "RECURRENTES" | "BAJA";
+
+function schemeBadgeTone(esquema: string): "amber" | "emerald" | "indigo" | "neutral" {
+  if (esquema === "EFECTIVO") return "amber";
+  if (esquema === "TARJETA") return "emerald";
+  if (esquema === "MIXTO") return "indigo";
+  return "neutral";
+}
 
 export function EmpleadosView({
   sucursales,
@@ -180,12 +199,13 @@ export function EmpleadosView({
 
   if (sucursales.length === 0) {
     return (
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-8">
+      <div className={cardClass("p-8")}>
         <EmptyState
           title="Primero crea una sucursal"
           description="Para dar de alta empleados necesitas al menos una sucursal activa (por ejemplo: Matriz Centro)."
           action={
             <button type="button" onClick={onIrSucursales} className={btnClass("primary")}>
+              <Building2 className="w-4 h-4" />
               Ir a Sucursales (Alt+2)
             </button>
           }
@@ -196,23 +216,26 @@ export function EmpleadosView({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+      <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-          <input
-            ref={searchRef}
-            type="text"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por nombre, número o puesto (/ o Ctrl+F)..."
-            className={inputClass("sm:w-72")}
-          />
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchRef}
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por nombre, número o puesto (/ o Ctrl+F)..."
+              className={inputClass("sm:w-72 pl-8 text-xs")}
+            />
+          </div>
 
           <select
             value={filtroSucursal}
             onChange={(e) =>
               setFiltroSucursal(e.target.value === "TODAS" ? "TODAS" : Number(e.target.value))
             }
-            className={selectClass()}
+            className={selectClass("text-xs")}
           >
             <option value="TODAS">Todas las sucursales</option>
             {sucursales.map((s) => (
@@ -222,16 +245,16 @@ export function EmpleadosView({
             ))}
           </select>
 
-          <div className="inline-flex rounded-md border border-zinc-700 overflow-hidden text-xs">
+          <div className="inline-flex rounded-lg border border-white/10 bg-[#09090B] p-1 text-xs">
             {(["ACTIVO", "BAJA", "TODOS"] as const).map((est) => (
               <button
                 key={est}
                 type="button"
                 onClick={() => setFiltroEstado(est)}
-                className={`px-3 py-1.5 font-medium transition ${
+                className={`rounded-md px-3 py-1 font-medium transition ${
                   filtroEstado === est
-                    ? "bg-emerald-600 text-zinc-950 font-semibold"
-                    : "bg-zinc-950 text-zinc-300 hover:bg-zinc-800"
+                    ? "bg-indigo-500 text-white"
+                    : "text-[#A1A1AA] hover:text-[#FAFAFA]"
                 }`}
               >
                 {est === "ACTIVO" ? "Activos" : est === "BAJA" ? "Bajas" : "Todos"}
@@ -245,19 +268,24 @@ export function EmpleadosView({
           onClick={() => setShowNuevoModal(true)}
           className={btnClass("primary")}
         >
-          + Nuevo Empleado (Ctrl+N)
+          <UserPlus className="w-4 h-4" />
+          Nuevo Empleado (Ctrl+N)
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Lista izquierda */}
-        <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden flex flex-col max-h-[68vh]">
-          <div className="px-4 py-2.5 border-b border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-            <span>{loading ? "Cargando..." : `${filtrados.length} empleado(s)`}</span>
-            <span className="font-mono">↑ ↓ navegar</span>
+        <section
+          className={`${cardClass("overflow-hidden flex flex-col max-h-[70vh]")} lg:col-span-5`}
+        >
+          <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 flex items-center justify-between text-xs text-[#A1A1AA]">
+            <span className="tabular-nums">
+              {loading ? "Cargando..." : `${filtrados.length} empleado(s)`}
+            </span>
+            <span className="font-mono text-[11px]">↑ ↓ navegar</span>
           </div>
 
-          <div className="divide-y divide-zinc-800/70 overflow-y-auto flex-1">
+          <div className="divide-y divide-white/5 overflow-y-auto flex-1">
             {loading && empleados.length === 0 ? (
               <LoadingBlock text="Cargando catálogo de empleados..." />
             ) : filtrados.length === 0 ? (
@@ -270,7 +298,8 @@ export function EmpleadosView({
                     onClick={() => setShowNuevoModal(true)}
                     className={btnClass("primary", "sm")}
                   >
-                    + Nuevo Empleado
+                    <UserPlus className="w-3.5 h-3.5" />
+                    Nuevo Empleado
                   </button>
                 }
               />
@@ -285,33 +314,35 @@ export function EmpleadosView({
                     }}
                     type="button"
                     onClick={() => solicitarSeleccion(emp.id)}
-                    className={`w-full text-left px-4 py-3 transition flex items-start justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
+                    className={`w-full text-left px-4 py-3 transition flex items-start justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                       selected
-                        ? "bg-emerald-500/12 border-l-2 border-l-emerald-400"
-                        : "hover:bg-zinc-800/50"
+                        ? "bg-indigo-500/12 border-l-2 border-l-indigo-500"
+                        : "hover:bg-[#18181B]/70"
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-emerald-300">
+                        <span className="font-mono text-xs text-indigo-400 tabular-nums">
                           {emp.numero_empleado}
                         </span>
-                        <span className="font-medium text-sm text-zinc-100 truncate">
+                        <span className="font-medium text-sm text-[#FAFAFA] truncate">
                           {emp.nombre_completo}
                         </span>
                       </div>
-                      <div className="text-xs text-zinc-400 mt-0.5 truncate">
+                      <div className="text-xs text-[#A1A1AA] mt-0.5 truncate">
                         {emp.sucursal_nombre} · {emp.puesto}
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <div className="font-mono text-xs text-zinc-100">
+                    <div className="text-right shrink-0 space-y-1">
+                      <div className="text-xs font-semibold text-[#FAFAFA] tabular-nums">
                         {formatCentavos(emp.sueldo_base_vigente_centavos)}
                       </div>
-                      <div className="flex items-center justify-end gap-1 mt-1">
-                        <span className={badgeClass("neutral")}>{emp.esquema_pago}</span>
-                        {emp.estado === "BAJA" && <span className={badgeClass("red")}>BAJA</span>}
+                      <div className="flex items-center justify-end gap-1">
+                        <StatusBadge tone={schemeBadgeTone(emp.esquema_pago)}>
+                          {emp.esquema_pago}
+                        </StatusBadge>
+                        {emp.estado === "BAJA" && <StatusBadge tone="red">BAJA</StatusBadge>}
                       </div>
                     </div>
                   </button>
@@ -322,7 +353,7 @@ export function EmpleadosView({
         </section>
 
         {/* Detalle derecho */}
-        <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
+        <section className={`${cardClass("overflow-hidden")} lg:col-span-7`}>
           {!detalle ? (
             <EmptyState
               title="Ningún empleado seleccionado"
@@ -330,23 +361,23 @@ export function EmpleadosView({
             />
           ) : (
             <div>
-              <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-start justify-between gap-3 bg-zinc-950/40">
+              <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-start justify-between gap-3 bg-[#18181B]/60">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={badgeClass("emerald")}>{detalle.empleado.numero_empleado}</span>
-                    <h2 className="text-base font-semibold text-zinc-100">
+                    <StatusBadge tone="indigo">{detalle.empleado.numero_empleado}</StatusBadge>
+                    <h2 className="text-base font-semibold text-[#FAFAFA]">
                       {detalle.empleado.nombre_completo}
                     </h2>
-                    <span className={badgeClass(detalle.empleado.estado === "ACTIVO" ? "emerald" : "red")}>
+                    <StatusBadge tone={detalle.empleado.estado === "ACTIVO" ? "emerald" : "red"}>
                       {detalle.empleado.estado}
-                    </span>
+                    </StatusBadge>
                     {isDirtyFicha && tab === "DATOS" && (
-                      <span className={badgeClass("amber")}>Cambios sin guardar</span>
+                      <StatusBadge tone="amber">Cambios sin guardar</StatusBadge>
                     )}
                   </div>
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-[#A1A1AA] mt-1 tabular-nums">
                     {detalle.empleado.sucursal_nombre} · {detalle.empleado.puesto} · Ingreso:{" "}
-                    <span className="font-mono text-zinc-300">{detalle.empleado.fecha_ingreso}</span>
+                    <span className="font-mono text-[#FAFAFA]">{detalle.empleado.fecha_ingreso}</span>
                     {detalle.empleado.fecha_baja && (
                       <>
                         {" "}
@@ -357,39 +388,50 @@ export function EmpleadosView({
                   </p>
                 </div>
 
-                <div className="text-right">
-                  <div className="text-xs text-zinc-400">Sueldo Base Vigente</div>
-                  <div className="text-lg font-mono font-semibold text-emerald-300">
+                <div className="text-right tabular-nums">
+                  <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                    Sueldo Base Vigente
+                  </div>
+                  <div className="text-lg font-semibold text-emerald-300 mt-0.5">
                     {formatCentavos(detalle.empleado.sueldo_base_vigente_centavos)}
                   </div>
-                  <div className="text-[11px] font-mono text-zinc-400">
+                  <div className="text-[11px] text-[#A1A1AA]">
                     Diario: {formatCentavos(detalle.empleado.sueldo_diario_vigente_centavos)}
                   </div>
                 </div>
               </div>
 
-              <div className="px-5 pt-3 border-b border-zinc-800 flex flex-wrap gap-1.5 bg-zinc-950/20">
+              <div className="px-5 pt-3 border-b border-white/10 flex flex-wrap gap-1.5 bg-[#09090B]/40">
                 {(
                   [
-                    ["DATOS", "Ficha y Esquema"],
-                    ["SALARIOS", `Historial Salarial (${detalle.historial_salarios.length})`],
-                    ["RECURRENTES", `Programación (${detalle.empleado.recurrentes_activos_count})`],
-                    ["BAJA", "Baja y Propagación"],
+                    { key: "DATOS", label: "Ficha y Esquema", icon: UserCheck },
+                    {
+                      key: "SALARIOS",
+                      label: `Historial Salarial (${detalle.historial_salarios.length})`,
+                      icon: History,
+                    },
+                    {
+                      key: "RECURRENTES",
+                      label: `Programación (${detalle.empleado.recurrentes_activos_count})`,
+                      icon: Repeat,
+                    },
+                    { key: "BAJA", label: "Baja y Propagación", icon: UserX },
                   ] as const
-                ).map(([key, label]) => (
+                ).map(({ key, label, icon: Icon }) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => setTab(key)}
-                    className={`px-3 py-2 text-xs font-medium rounded-t border-b-2 transition ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-md border-b-2 transition ${
                       tab === key
                         ? key === "BAJA"
-                          ? "border-red-400 text-red-300 bg-zinc-900"
-                          : "border-emerald-400 text-emerald-300 bg-zinc-900"
-                        : "border-transparent text-zinc-400 hover:text-zinc-200"
+                          ? "border-red-400 text-red-300 bg-[#111114]"
+                          : "border-indigo-500 text-[#FAFAFA] bg-[#111114]"
+                        : "border-transparent text-[#A1A1AA] hover:text-[#FAFAFA]"
                     }`}
                   >
-                    {label}
+                    <Icon className="w-3.5 h-3.5" />
+                    <span className="tabular-nums">{label}</span>
                   </button>
                 ))}
               </div>
@@ -612,37 +654,37 @@ function DatosEsquemaPanel({
   return (
     <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
       {esBaja && (
-        <div className="rounded border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-200">
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200 tabular-nums">
           Empleado dado de BAJA el {emp.fecha_baja} ({emp.motivo_baja}). Ficha en modo solo lectura.
         </div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label className="block text-xs text-zinc-400 mb-1">No. Empleado</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">No. Empleado</label>
           <input
             type="text"
             disabled={esBaja}
             value={numeroEmpleado}
             onChange={(e) => setNumeroEmpleado(e.target.value)}
-            className={inputClass("font-mono uppercase")}
+            className={inputClass("w-full font-mono uppercase")}
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="block text-xs text-zinc-400 mb-1">Nombre Completo</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">Nombre Completo</label>
           <input
             type="text"
             disabled={esBaja}
             value={nombreCompleto}
             onChange={(e) => setNombreCompleto(e.target.value)}
-            className={inputClass()}
+            className={inputClass("w-full")}
           />
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs text-zinc-400 mb-1">Sucursal</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">Sucursal</label>
           <select
             disabled={esBaja}
             value={sucursalId}
@@ -657,24 +699,25 @@ function DatosEsquemaPanel({
           </select>
         </div>
         <div>
-          <label className="block text-xs text-zinc-400 mb-1">Puesto</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">Puesto</label>
           <input
             type="text"
             disabled={esBaja}
             value={puesto}
             onChange={(e) => setPuesto(e.target.value)}
-            className={inputClass()}
+            className={inputClass("w-full")}
           />
         </div>
       </div>
 
-      <div className="rounded-md border border-zinc-800 bg-zinc-950/50 p-3.5 space-y-3">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+      <div className="rounded-lg border border-white/10 bg-[#18181B]/70 p-4 space-y-3">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+          <CreditCard className="w-3.5 h-3.5 text-indigo-400" />
           Esquema de Pago y Datos Bancarios
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Esquema de Pago</label>
+            <label className="block text-xs text-[#A1A1AA] mb-1">Esquema de Pago</label>
             <select
               disabled={esBaja}
               value={esquemaPago}
@@ -689,83 +732,83 @@ function DatosEsquemaPanel({
 
           {esquemaPago === "MIXTO" && (
             <div>
-              <label className="block text-xs text-emerald-300 mb-1">Monto Fijo Tarjeta ($)</label>
+              <label className="block text-xs text-indigo-300 mb-1">Monto Fijo Tarjeta ($)</label>
               <input
                 type="text"
                 disabled={esBaja}
                 value={tarjetaFijaPesos}
                 onChange={(e) => setTarjetaFijaPesos(e.target.value)}
                 placeholder="2000.00"
-                className={inputClass("font-mono border-emerald-600/60")}
+                className={inputClass("w-full font-mono tabular-nums border-indigo-500/50")}
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Banco</label>
+            <label className="block text-xs text-[#A1A1AA] mb-1">Banco</label>
             <input
               type="text"
               disabled={esBaja}
               value={banco}
               onChange={(e) => setBanco(e.target.value)}
-              className={inputClass()}
+              className={inputClass("w-full")}
             />
           </div>
 
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">CLABE / Cuenta</label>
+            <label className="block text-xs text-[#A1A1AA] mb-1">CLABE / Cuenta</label>
             <input
               type="text"
               disabled={esBaja}
               value={clabe}
               onChange={(e) => setClabe(e.target.value)}
-              className={inputClass("font-mono")}
+              className={inputClass("w-full font-mono")}
             />
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-zinc-800">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-white/10">
         <div>
-          <label className="block text-xs text-zinc-400 mb-1">CURP</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">CURP</label>
           <input
             type="text"
             disabled={esBaja}
             value={curp}
             onChange={(e) => setCurp(e.target.value)}
-            className={inputClass("font-mono uppercase text-xs")}
+            className={inputClass("w-full font-mono uppercase text-xs")}
           />
         </div>
         <div>
-          <label className="block text-xs text-zinc-400 mb-1">RFC</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">RFC</label>
           <input
             type="text"
             disabled={esBaja}
             value={rfc}
             onChange={(e) => setRfc(e.target.value)}
-            className={inputClass("font-mono uppercase text-xs")}
+            className={inputClass("w-full font-mono uppercase text-xs")}
           />
         </div>
         <div>
-          <label className="block text-xs text-zinc-400 mb-1">NSS</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">NSS</label>
           <input
             type="text"
             disabled={esBaja}
             value={nss}
             onChange={(e) => setNss(e.target.value)}
-            className={inputClass("font-mono uppercase text-xs")}
+            className={inputClass("w-full font-mono uppercase text-xs")}
           />
         </div>
       </div>
 
       <div>
-        <label className="block text-xs text-zinc-400 mb-1">Notas</label>
+        <label className="block text-xs text-[#A1A1AA] mb-1">Notas</label>
         <input
           type="text"
           disabled={esBaja}
           value={notas}
           onChange={(e) => setNotas(e.target.value)}
-          className={inputClass()}
+          className={inputClass("w-full")}
         />
       </div>
 
@@ -829,30 +872,34 @@ function HistorialSalarialPanel({
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded border border-zinc-800">
+      <div className="overflow-x-auto rounded-lg border border-white/10">
         <table className="w-full text-left text-xs">
-          <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+          <thead className="bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
             <tr>
-              <th className="px-3 py-2">Vigencia</th>
-              <th className="px-3 py-2 text-right">Sueldo Base</th>
-              <th className="px-3 py-2 text-right">Sueldo Diario</th>
-              <th className="px-3 py-2">Motivo</th>
+              <th className="px-3.5 py-2.5">Vigencia</th>
+              <th className="px-3.5 py-2.5 text-right">Sueldo Base</th>
+              <th className="px-3.5 py-2.5 text-right">Sueldo Diario</th>
+              <th className="px-3.5 py-2.5">Motivo</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-800/70">
+          <tbody className="divide-y divide-white/5">
             {detalle.historial_salarios.map((s) => (
-              <tr key={s.id} className={s.fecha_fin === null ? "bg-emerald-500/8" : ""}>
-                <td className="px-3 py-2 font-mono text-zinc-200">
+              <tr key={s.id} className={s.fecha_fin === null ? "bg-indigo-500/8" : ""}>
+                <td className="px-3.5 py-2.5 font-mono text-[#FAFAFA] tabular-nums">
                   {s.fecha_inicio} →{" "}
-                  {s.fecha_fin ?? <span className="text-emerald-300 font-semibold">VIGENTE</span>}
+                  {s.fecha_fin ?? (
+                    <span className="ml-1">
+                      <StatusBadge tone="emerald">VIGENTE</StatusBadge>
+                    </span>
+                  )}
                 </td>
-                <td className="px-3 py-2 text-right font-mono text-zinc-100">
+                <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] font-medium tabular-nums">
                   {formatCentavos(s.sueldo_base_centavos)}
                 </td>
-                <td className="px-3 py-2 text-right font-mono text-zinc-300">
+                <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
                   {formatCentavos(s.sueldo_diario_centavos)}
                 </td>
-                <td className="px-3 py-2 text-zinc-300">{s.motivo_cambio}</td>
+                <td className="px-3.5 py-2.5 text-[#A1A1AA]">{s.motivo_cambio}</td>
               </tr>
             ))}
           </tbody>
@@ -862,34 +909,34 @@ function HistorialSalarialPanel({
       {!esBaja && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="rounded border border-zinc-800 bg-zinc-950/50 p-4 space-y-3"
+          className="rounded-lg border border-white/10 bg-[#18181B]/70 p-4 space-y-3"
         >
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
             Registrar Cambio Salarial (cierra vigencia actual sin alterar periodos cerrados)
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">Nuevo Sueldo Base ($) *</label>
+              <label className="block text-xs text-[#A1A1AA] mb-1">Nuevo Sueldo Base ($) *</label>
               <input
                 type="text"
                 required
                 value={sueldoBasePesos}
                 onChange={(e) => setSueldoBasePesos(e.target.value)}
                 placeholder="5500.00"
-                className={inputClass("font-mono")}
+                className={inputClass("w-full font-mono tabular-nums")}
               />
               {diarioPrev !== null && (
-                <p className="text-[11px] font-mono text-emerald-300 mt-1">
+                <p className="text-[11px] font-mono text-emerald-300 mt-1 tabular-nums">
                   ≈ {formatCentavos(diarioPrev)} / día
                 </p>
               )}
             </div>
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">Días Ref.</label>
+              <label className="block text-xs text-[#A1A1AA] mb-1">Días Ref.</label>
               <select
                 value={diasRef}
                 onChange={(e) => setDiasRef(e.target.value)}
-                className={`${selectClass("font-mono")} w-full`}
+                className={`${selectClass("font-mono tabular-nums")} w-full`}
               >
                 <option value="7">7 días</option>
                 <option value="14">14 días</option>
@@ -898,26 +945,26 @@ function HistorialSalarialPanel({
               </select>
             </div>
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">Vigente Desde *</label>
+              <label className="block text-xs text-[#A1A1AA] mb-1">Vigente Desde *</label>
               <input
                 type="date"
                 required
                 value={fechaInicio}
                 onChange={(e) => setFechaInicio(e.target.value)}
-                className={inputClass("font-mono")}
+                className={inputClass("w-full font-mono tabular-nums")}
               />
             </div>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 items-end">
             <div className="flex-1 w-full">
-              <label className="block text-xs text-zinc-400 mb-1">Motivo del Cambio *</label>
+              <label className="block text-xs text-[#A1A1AA] mb-1">Motivo del Cambio *</label>
               <input
                 type="text"
                 required
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
                 placeholder="Ajuste por desempeño, incremento anual..."
-                className={inputClass()}
+                className={inputClass("w-full")}
               />
             </div>
             <button type="submit" disabled={saving} className={btnClass("primary")}>
@@ -988,40 +1035,40 @@ function RecurrentesPanel({
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded border border-zinc-800">
+      <div className="overflow-x-auto rounded-lg border border-white/10">
         <table className="w-full text-left text-xs">
-          <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+          <thead className="bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
             <tr>
-              <th className="px-3 py-2">Tipo</th>
-              <th className="px-3 py-2">Concepto</th>
-              <th className="px-3 py-2 text-right">Monto</th>
-              <th className="px-3 py-2">Vigencia</th>
-              <th className="px-3 py-2 text-right">Estado</th>
+              <th className="px-3.5 py-2.5">Tipo</th>
+              <th className="px-3.5 py-2.5">Concepto</th>
+              <th className="px-3.5 py-2.5 text-right">Monto</th>
+              <th className="px-3.5 py-2.5">Vigencia</th>
+              <th className="px-3.5 py-2.5 text-right">Estado</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-800/70">
+          <tbody className="divide-y divide-white/5">
             {detalle.conceptos_recurrentes.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-zinc-500">
+                <td colSpan={5} className="px-3.5 py-6 text-center text-[#A1A1AA]">
                   Sin programación recurrente registrada.
                 </td>
               </tr>
             ) : (
               detalle.conceptos_recurrentes.map((r) => (
-                <tr key={r.id}>
-                  <td className="px-3 py-2 font-mono">
-                    <span className={badgeClass(r.naturaleza === "PERCEPCION" ? "emerald" : "amber")}>
+                <tr key={r.id} className="hover:bg-[#18181B]/50">
+                  <td className="px-3.5 py-2.5">
+                    <StatusBadge tone={r.naturaleza === "PERCEPCION" ? "emerald" : "amber"}>
                       {r.naturaleza}
-                    </span>
+                    </StatusBadge>
                   </td>
-                  <td className="px-3 py-2 text-zinc-100">{r.concepto}</td>
-                  <td className="px-3 py-2 text-right font-mono text-zinc-100">
+                  <td className="px-3.5 py-2.5 text-[#FAFAFA]">{r.concepto}</td>
+                  <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
                     {formatCentavos(r.monto_centavos)}
                   </td>
-                  <td className="px-3 py-2 font-mono text-zinc-400">
+                  <td className="px-3.5 py-2.5 font-mono text-[#A1A1AA] tabular-nums">
                     {r.fecha_inicio} → {r.fecha_fin ?? "Abierta"}
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3.5 py-2.5 text-right">
                     {r.activo ? (
                       <button
                         type="button"
@@ -1031,7 +1078,7 @@ function RecurrentesPanel({
                         Cerrar
                       </button>
                     ) : (
-                      <span className="text-zinc-500 font-mono">CERRADO</span>
+                      <StatusBadge tone="neutral">CERRADO</StatusBadge>
                     )}
                   </td>
                 </tr>
@@ -1044,9 +1091,9 @@ function RecurrentesPanel({
       {!esBaja && (
         <form
           onSubmit={(e) => void handleCrear(e)}
-          className="rounded border border-zinc-800 bg-zinc-950/50 p-4 space-y-3"
+          className="rounded-lg border border-white/10 bg-[#18181B]/70 p-4 space-y-3"
         >
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
             Programar Percepción o Deducción Recurrente
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -1072,18 +1119,18 @@ function RecurrentesPanel({
               value={montoPesos}
               onChange={(e) => setMontoPesos(e.target.value)}
               placeholder="Monto $"
-              className={inputClass("font-mono")}
+              className={inputClass("font-mono tabular-nums")}
             />
           </div>
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <label className="text-xs text-zinc-400">Inicio:</label>
+              <label className="text-xs text-[#A1A1AA]">Inicio:</label>
               <input
                 type="date"
                 required
                 value={fechaInicio}
                 onChange={(e) => setFechaInicio(e.target.value)}
-                className={inputClass("font-mono text-xs w-auto")}
+                className={inputClass("font-mono text-xs w-auto tabular-nums")}
               />
             </div>
             <button type="submit" disabled={saving} className={btnClass("primary")}>
@@ -1127,13 +1174,16 @@ function BajaPanel({
 
   if (emp.estado === "BAJA") {
     return (
-      <div className="rounded-lg border border-red-500/40 bg-red-950/30 p-4 space-y-2 text-sm">
-        <p className="font-semibold text-red-200">Empleado dado de BAJA</p>
-        <p className="text-xs text-zinc-300">
+      <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 space-y-2 text-sm">
+        <p className="font-semibold text-red-200 flex items-center gap-2">
+          <UserX className="w-4 h-4 text-red-400" />
+          Empleado dado de BAJA
+        </p>
+        <p className="text-xs text-[#FAFAFA] tabular-nums">
           Fecha de baja: <span className="font-mono">{emp.fecha_baja}</span> · Motivo:{" "}
           {emp.motivo_baja}
         </p>
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs text-[#A1A1AA] tabular-nums">
           Saldo de préstamos congelado/pendiente:{" "}
           <span className="font-mono text-amber-300">
             {formatCentavos(emp.prestamos_activos_saldo_centavos)}
@@ -1166,18 +1216,21 @@ function BajaPanel({
 
   return (
     <form onSubmit={(e) => void handleBaja(e)} className="space-y-4">
-      <div className="rounded border border-amber-500/40 bg-amber-950/30 p-4 text-xs text-amber-100 space-y-1.5">
-        <p className="font-semibold text-amber-300">
+      <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-100 space-y-1.5">
+        <p className="font-semibold text-amber-300 flex items-center gap-1.5">
+          <AlertTriangle className="w-4 h-4" />
           Impacto de propagación automática al dar de baja:
         </p>
-        <ul className="list-disc pl-5 space-y-1 text-zinc-300">
+        <ul className="list-disc pl-5 space-y-1 text-[#FAFAFA]/90">
           <li>Se cerrará la vigencia del salario actual en la fecha de baja.</li>
-          <li>
+          <li className="tabular-nums">
             Se cerrarán{" "}
-            <span className="font-mono text-zinc-100">{emp.recurrentes_activos_count}</span>{" "}
+            <span className="font-mono text-[#FAFAFA] font-semibold">
+              {emp.recurrentes_activos_count}
+            </span>{" "}
             concepto(s) recurrente(s) / programación futura activa.
           </li>
-          <li>
+          <li className="tabular-nums">
             Se congelará el saldo de préstamos pendientes (
             <span className="font-mono text-amber-300">
               {formatCentavos(emp.prestamos_activos_saldo_centavos)}
@@ -1190,34 +1243,34 @@ function BajaPanel({
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label className="block text-xs text-zinc-400 mb-1">Fecha de Baja *</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">Fecha de Baja *</label>
           <input
             type="date"
             required
             value={fechaBaja}
             onChange={(e) => setFechaBaja(e.target.value)}
-            className={inputClass("font-mono")}
+            className={inputClass("w-full font-mono tabular-nums")}
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="block text-xs text-zinc-400 mb-1">Motivo de Baja *</label>
+          <label className="block text-xs text-[#A1A1AA] mb-1">Motivo de Baja *</label>
           <input
             type="text"
             required
             value={motivoBaja}
             onChange={(e) => setMotivoBaja(e.target.value)}
             placeholder="Renuncia voluntaria, término de contrato..."
-            className={inputClass()}
+            className={inputClass("w-full")}
           />
         </div>
       </div>
 
-      <label className="flex items-center gap-2 text-xs text-zinc-300">
+      <label className="flex items-center gap-2 text-xs text-[#FAFAFA]">
         <input
           type="checkbox"
           checked={confirmado}
           onChange={(e) => setConfirmado(e.target.checked)}
-          className="rounded border-zinc-700 bg-zinc-950 text-red-500"
+          className="rounded border-white/20 bg-[#18181B] text-red-500"
         />
         Confirmo procesar la baja y propagar el cierre de salario, programación futura y congelamiento
         de préstamos.

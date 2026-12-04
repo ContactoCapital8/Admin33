@@ -119,4 +119,7 @@
   - Reconstruido [PrestamosView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/PrestamosView.tsx) con Dark Precision 2026 (`#111114`/`#18181B`, `border-white/10`, acento `indigo-500`, `tabular-nums`, iconos `lucide-react` y `StatusBadge`).
   - Añadidas barras KPI de cartera filtrada, barra de progreso visual de saldo pagado vs. pendiente dentro de cada fila del catálogo de préstamos, y formulario de creación en `SlideDrawer` (`Ctrl+N`).
   - Validado `npm run build`, `cargo check --all-targets` y `cargo test` (17/17 aprobadas) sin tocar `src-tauri/`.
-- [ ] **Fase 5 — Empleados, Incidencias, Sucursales y Seguridad (`EmpleadosView`, `IncidenciasView`, `SucursalesView`, `SeguridadView`)**
+- [x] **Fase 5 — Empleados, Incidencias, Sucursales, Reportes y Seguridad (`EmpleadosView`, `IncidenciasView`, `SucursalesView`, `AnaliticaReportesView`, `SeguridadView`, `SistemaView`):**
+  - Reconstruidas todas las vistas restantes con Dark Precision 2026 (`#09090B`/`#111114`/`#18181B`, `border-white/10`, acento único `indigo-500`, `tabular-nums`, iconos `lucide-react` y `StatusBadge` con punto indicador).
+  - Incorporados `SlideDrawer` para creación de periodos en `IncidenciasView`, actualización completa de [NuevoEmpleadoModal.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/NuevoEmpleadoModal.tsx), [AnaliticaReportesView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/AnaliticaReportesView.tsx) y [SistemaView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/SistemaView.tsx).
+  - Validado `npm run build`, `cargo check --all-targets` y `cargo test` (17/17 aprobadas) sin modificar `src-tauri/`.

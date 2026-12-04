@@ -1,4 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  BarChart3,
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { apiEtapa2 } from "../api/etapa2";
 import { apiEtapa4 } from "../api/etapa4";
 import { apiEtapa5 } from "../api/etapa5";
@@ -9,7 +19,14 @@ import {
   type TableroAnalitica,
 } from "../types/etapa5";
 import { formatCentavos } from "../types/nucleo";
-import { btnClass, EmptyState, LoadingBlock, selectClass } from "./ui/primitives";
+import {
+  btnClass,
+  cardClass,
+  EmptyState,
+  LoadingBlock,
+  selectClass,
+  StatusBadge,
+} from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
 export function AnaliticaReportesView() {
@@ -94,13 +111,16 @@ export function AnaliticaReportesView() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 flex flex-wrap items-center justify-between gap-3">
+      <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex items-center gap-3">
-          <span className="text-xs text-zinc-400">Periodo analizado:</span>
+          <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-indigo-400">
+            <BarChart3 className="w-4 h-4" />
+          </div>
+          <span className="text-xs text-[#A1A1AA]">Periodo analizado:</span>
           <select
             value={periodoId ?? ""}
             onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
-            className={selectClass("font-mono text-xs")}
+            className={selectClass("text-xs tabular-nums min-w-[230px]")}
           >
             {periodos.length === 0 ? (
               <option value="">Sin periodos</option>
@@ -120,23 +140,27 @@ export function AnaliticaReportesView() {
           onClick={() => void handleExportarExcel()}
           className={btnClass("primary")}
         >
+          <FileSpreadsheet className="w-4 h-4" />
           {exportando ? "Exportando..." : "Exportar Excel con Fórmulas (.xlsx)"}
         </button>
       </div>
 
       {ultimoExcel && (
-        <div className="rounded border border-emerald-500/40 bg-emerald-950/35 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div>
-            <span className="font-semibold text-emerald-300">Excel con fórmulas listo:</span>{" "}
-            <span className="font-mono text-zinc-200">{ultimoExcel.ruta_archivo}</span> (
-            {ultimoExcel.total_recibos} recibo(s))
+        <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <StatusBadge tone="indigo">Excel con fórmulas listo</StatusBadge>
+            <span className="font-mono text-[#FAFAFA] truncate">{ultimoExcel.ruta_archivo}</span>
+            <span className="text-[#A1A1AA] tabular-nums shrink-0">
+              ({ultimoExcel.total_recibos} recibo(s))
+            </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void apiEtapa4.abrirPdfGenerado(ultimoExcel.ruta_archivo)}
               className={btnClass("primary", "sm")}
             >
+              <ExternalLink className="w-3.5 h-3.5" />
               Abrir en Excel
             </button>
             <button
@@ -146,6 +170,7 @@ export function AnaliticaReportesView() {
               }
               className={btnClass("secondary", "sm")}
             >
+              <Download className="w-3.5 h-3.5" />
               Guardar copia .xlsx
             </button>
           </div>
@@ -163,17 +188,20 @@ export function AnaliticaReportesView() {
               sub={`${tablero.rotacion.bajas_totales} baja(s) · Rotación ${formatPctCentesimas(
                 tablero.rotacion.tasa_rotacion_centesimas_pct
               )}`}
+              icon={<Users className="w-3.5 h-3.5 text-indigo-400" />}
             />
             <KpiCard
               label="Movimientos del Periodo"
               value={`+${tablero.rotacion.altas_en_periodo} / -${tablero.rotacion.bajas_en_periodo}`}
               sub="Altas vs Bajas en el rango del periodo"
+              icon={<Activity className="w-3.5 h-3.5 text-zinc-400" />}
             />
             <KpiCard
               label="Cartera Préstamos Activa"
               value={formatCentavos(tablero.cartera_prestamos.saldo_activo_centavos)}
               sub={`${tablero.cartera_prestamos.folios_activos} activos · ${tablero.cartera_prestamos.folios_pausados} pausados`}
               accent="amber"
+              icon={<Wallet className="w-3.5 h-3.5 text-amber-400" />}
             />
             <KpiCard
               label="Recuperado / Congelado Baja"
@@ -182,12 +210,13 @@ export function AnaliticaReportesView() {
                 tablero.cartera_prestamos.saldo_congelado_baja_centavos
               )}`}
               accent="emerald"
+              icon={<TrendingUp className="w-3.5 h-3.5 text-emerald-400" />}
             />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-zinc-800 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <section className={`${cardClass("overflow-hidden")} lg:col-span-7`}>
+              <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Costo de Nómina por Sucursal{" "}
                 {tablero.periodo_analizado_codigo ? `(${tablero.periodo_analizado_codigo})` : ""}
               </div>
@@ -199,40 +228,42 @@ export function AnaliticaReportesView() {
                   />
                 ) : (
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
                       <tr>
-                        <th className="px-3 py-2">Sucursal</th>
-                        <th className="px-3 py-2 text-right">Emp.</th>
-                        <th className="px-3 py-2 text-right">Neto</th>
-                        <th className="px-3 py-2 text-right">Tarjeta / Efec.</th>
-                        <th className="px-3 py-2 w-36 text-right">% Costo</th>
+                        <th className="px-3.5 py-2.5">Sucursal</th>
+                        <th className="px-3.5 py-2.5 text-right">Emp.</th>
+                        <th className="px-3.5 py-2.5 text-right">Neto</th>
+                        <th className="px-3.5 py-2.5 text-right">Tarjeta / Efec.</th>
+                        <th className="px-3.5 py-2.5 w-36 text-right">% Costo</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800/70">
+                    <tbody className="divide-y divide-white/5">
                       {tablero.costo_por_sucursal.map((c) => {
                         const pctBar = Math.min(100, Math.round(c.participacion_centesimas_pct / 100));
                         return (
-                          <tr key={c.sucursal_id}>
-                            <td className="px-3 py-2 font-medium text-zinc-100">
+                          <tr key={c.sucursal_id} className="hover:bg-[#18181B]/50">
+                            <td className="px-3.5 py-2.5 font-medium text-[#FAFAFA]">
                               {c.sucursal_nombre}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono">{c.empleados_pagados}</td>
-                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-300">
+                            <td className="px-3.5 py-2.5 text-right tabular-nums text-[#A1A1AA]">
+                              {c.empleados_pagados}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right font-semibold text-emerald-300 tabular-nums">
                               {formatCentavos(c.total_neto_centavos)}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-zinc-300">
+                            <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
                               {formatCentavos(c.total_tarjeta_centavos)} /{" "}
                               {formatCentavos(c.total_efectivo_centavos)}
                             </td>
-                            <td className="px-3 py-2">
+                            <td className="px-3.5 py-2.5">
                               <div className="flex items-center justify-end gap-2">
-                                <div className="w-16 h-1.5 rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+                                <div className="w-16 h-1.5 rounded-full bg-[#18181B] overflow-hidden">
                                   <div
-                                    className="h-full bg-amber-400"
+                                    className="h-full bg-indigo-500"
                                     style={{ width: `${pctBar}%` }}
                                   />
                                 </div>
-                                <span className="font-mono text-amber-300 w-14 text-right">
+                                <span className="text-indigo-300 w-14 text-right tabular-nums">
                                   {formatPctCentesimas(c.participacion_centesimas_pct)}
                                 </span>
                               </div>
@@ -246,8 +277,8 @@ export function AnaliticaReportesView() {
               </div>
             </section>
 
-            <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-zinc-800 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            <section className={`${cardClass("overflow-hidden")} lg:col-span-5`}>
+              <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Ausentismo e Incidencias por Sucursal
               </div>
               <div className="overflow-x-auto">
@@ -258,29 +289,29 @@ export function AnaliticaReportesView() {
                   />
                 ) : (
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
                       <tr>
-                        <th className="px-3 py-2">Sucursal</th>
-                        <th className="px-3 py-2 text-right">Faltas</th>
-                        <th className="px-3 py-2 text-right">PSG</th>
-                        <th className="px-3 py-2 text-right">Incap.</th>
-                        <th className="px-3 py-2 text-right">Ret.</th>
+                        <th className="px-3.5 py-2.5">Sucursal</th>
+                        <th className="px-3.5 py-2.5 text-right">Faltas</th>
+                        <th className="px-3.5 py-2.5 text-right">PSG</th>
+                        <th className="px-3.5 py-2.5 text-right">Incap.</th>
+                        <th className="px-3.5 py-2.5 text-right">Ret.</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800/70">
+                    <tbody className="divide-y divide-white/5">
                       {tablero.ausentismo_por_sucursal.map((a) => (
-                        <tr key={a.sucursal_nombre}>
-                          <td className="px-3 py-2 text-zinc-100">{a.sucursal_nombre}</td>
-                          <td className="px-3 py-2 text-right font-mono text-red-300">
+                        <tr key={a.sucursal_nombre} className="hover:bg-[#18181B]/50">
+                          <td className="px-3.5 py-2.5 text-[#FAFAFA]">{a.sucursal_nombre}</td>
+                          <td className="px-3.5 py-2.5 text-right text-red-300 tabular-nums">
                             {formatCentesimas(a.faltas_centesimas)}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-amber-300">
+                          <td className="px-3.5 py-2.5 text-right text-amber-300 tabular-nums">
                             {formatCentesimas(a.permisos_sin_goce_centesimas)}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-zinc-300">
+                          <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
                             {formatCentesimas(a.incapacidades_centesimas)}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-zinc-300">
+                          <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
                             {a.retardos_count}
                           </td>
                         </tr>
@@ -292,12 +323,12 @@ export function AnaliticaReportesView() {
             </section>
           </div>
 
-          <section className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          <section className={`${cardClass("p-4")} space-y-3`}>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
               Evolución Histórica de Costo de Nómina (Últimos Periodos)
             </h3>
             {tablero.evolucion_periodos.length === 0 ? (
-              <p className="text-xs text-zinc-500">Aún no hay periodos calculados.</p>
+              <p className="text-xs text-[#A1A1AA]">Aún no hay periodos calculados.</p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 {tablero.evolucion_periodos.map((ev) => {
@@ -308,20 +339,22 @@ export function AnaliticaReportesView() {
                   return (
                     <div
                       key={ev.periodo_id}
-                      className="rounded border border-zinc-800 bg-zinc-950/70 p-3 space-y-1.5"
+                      className="rounded-lg border border-white/10 bg-[#18181B] p-3.5 space-y-2"
                     >
-                      <div className="flex justify-between font-mono">
-                        <span className="text-emerald-300">{ev.codigo}</span>
-                        <span className="text-zinc-400">{ev.estado}</span>
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-indigo-400">{ev.codigo}</span>
+                        <StatusBadge tone={ev.estado === "CERRADO" ? "amber" : "neutral"}>
+                          {ev.estado}
+                        </StatusBadge>
                       </div>
-                      <div className="font-mono text-sm font-semibold text-zinc-100">
+                      <div className="text-base font-semibold text-[#FAFAFA] tabular-nums">
                         {formatCentavos(ev.total_neto_centavos)}
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
-                        <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                      <div className="h-1.5 w-full rounded-full bg-[#09090B] overflow-hidden">
+                        <div className="h-full bg-indigo-500" style={{ width: `${pct}%` }} />
                       </div>
-                      <div className="text-[11px] font-mono text-zinc-400">
-                        {ev.empleados_pagados} emp · E:{" "}
+                      <div className="text-[11px] text-[#A1A1AA] tabular-nums">
+                        {ev.empleados_pagados} emp · Efec:{" "}
                         {formatCentavos(ev.total_efectivo_centavos)}
                       </div>
                     </div>
@@ -341,23 +374,28 @@ function KpiCard({
   value,
   sub,
   accent,
+  icon,
 }: {
   label: string;
   value: string;
   sub: string;
   accent?: "emerald" | "amber";
+  icon: React.ReactNode;
 }) {
   const cls =
     accent === "emerald"
       ? "text-emerald-300"
       : accent === "amber"
       ? "text-amber-300"
-      : "text-zinc-100";
+      : "text-[#FAFAFA]";
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-3.5">
-      <div className="text-[11px] uppercase tracking-wider text-zinc-400">{label}</div>
-      <div className={`text-lg font-mono font-semibold mt-1 ${cls}`}>{value}</div>
-      <div className="text-[11px] text-zinc-400 mt-0.5">{sub}</div>
+    <div className={cardClass("p-4")}>
+      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+        <span>{label}</span>
+        {icon}
+      </div>
+      <div className={`text-lg font-semibold mt-1.5 tabular-nums ${cls}`}>{value}</div>
+      <div className="text-[11px] text-[#A1A1AA] mt-0.5 tabular-nums">{sub}</div>
     </div>
   );
 }

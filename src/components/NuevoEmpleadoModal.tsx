@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { UserPlus, X } from "lucide-react";
 import { api } from "../api/nucleo";
 import {
   formatCentavos,
@@ -123,44 +124,52 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[1px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-2xl rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-zinc-100">Alta de Empleado</h2>
-            <p className="text-xs text-zinc-400">
-              Crea el registro, su esquema de pago y su primer sueldo vigente atómicamente
-            </p>
+      <div className="w-full max-w-2xl rounded-xl border border-white/10 bg-[#111114] shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-white/10 bg-[#18181B]/70 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-indigo-400">
+              <UserPlus className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-[#FAFAFA]">Alta de Empleado</h2>
+              <p className="text-xs text-[#A1A1AA]">
+                Crea el registro, su esquema de pago y su primer sueldo vigente atómicamente
+              </p>
+            </div>
           </div>
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className={btnClass("secondary", "sm")}
+            className={btnClass("ghost", "sm")}
           >
-            Cerrar (Esc)
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="p-5 space-y-4 max-h-[82vh] overflow-y-auto"
+        >
           {error && (
-            <div className="rounded border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
+            <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">
               {error}
             </div>
           )}
 
           {activas.length === 0 ? (
-            <div className="rounded border border-amber-500/40 bg-amber-950/40 p-3 text-xs text-amber-200">
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
               Primero debes registrar al menos una sucursal activa en Sucursales.
             </div>
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">No. Empleado *</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">No. Empleado *</label>
                   <input
                     ref={numRef}
                     type="text"
@@ -168,25 +177,25 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     value={numeroEmpleado}
                     onChange={(e) => setNumeroEmpleado(e.target.value)}
                     placeholder="EMP-001"
-                    className={inputClass("font-mono uppercase")}
+                    className={inputClass("w-full font-mono uppercase")}
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs text-zinc-400 mb-1">Nombre Completo *</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">Nombre Completo *</label>
                   <input
                     type="text"
                     required
                     value={nombreCompleto}
                     onChange={(e) => setNombreCompleto(e.target.value)}
                     placeholder="Nombre y apellidos"
-                    className={inputClass()}
+                    className={inputClass("w-full")}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Sucursal *</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">Sucursal *</label>
                   <select
                     value={sucursalId}
                     onChange={(e) => setSucursalId(Number(e.target.value))}
@@ -200,31 +209,31 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Puesto *</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">Puesto *</label>
                   <input
                     type="text"
                     required
                     value={puesto}
                     onChange={(e) => setPuesto(e.target.value)}
                     placeholder="Cajero, Auxiliar..."
-                    className={inputClass()}
+                    className={inputClass("w-full")}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Fecha Ingreso *</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">Fecha Ingreso *</label>
                   <input
                     type="date"
                     required
                     value={fechaIngreso}
                     onChange={(e) => setFechaIngreso(e.target.value)}
-                    className={inputClass("font-mono")}
+                    className={inputClass("w-full font-mono tabular-nums")}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-white/10">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">
+                  <label className="block text-xs text-[#A1A1AA] mb-1">
                     Sueldo Base Periodo ($) *
                   </label>
                   <input
@@ -233,10 +242,10 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     value={sueldoBasePesos}
                     onChange={(e) => setSueldoBasePesos(e.target.value)}
                     placeholder="4500.00"
-                    className={inputClass("font-mono")}
+                    className={inputClass("w-full font-mono tabular-nums")}
                   />
                   {diarioEstimadoCentavos !== null ? (
-                    <p className="text-[11px] font-mono text-emerald-300 mt-1">
+                    <p className="text-[11px] font-mono text-emerald-300 mt-1 tabular-nums">
                       ≈ {formatCentavos(diarioEstimadoCentavos)} / día
                     </p>
                   ) : sueldoBasePesos.trim() ? (
@@ -244,11 +253,11 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   ) : null}
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Días Periodo Ref.</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">Días Periodo Ref.</label>
                   <select
                     value={diasRef}
                     onChange={(e) => setDiasRef(e.target.value)}
-                    className={`${selectClass("font-mono")} w-full`}
+                    className={`${selectClass("font-mono tabular-nums")} w-full`}
                   >
                     <option value="7">7 días (Semanal)</option>
                     <option value="14">14 días (Catorcenal)</option>
@@ -257,7 +266,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Esquema de Pago *</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">Esquema de Pago *</label>
                   <select
                     value={esquemaPago}
                     onChange={(e) => setEsquemaPago(e.target.value as EsquemaPago)}
@@ -274,7 +283,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {esquemaPago === "MIXTO" && (
                     <div>
-                      <label className="block text-xs text-emerald-300 mb-1">
+                      <label className="block text-xs text-indigo-300 mb-1">
                         Monto Fijo Tarjeta ($) *
                       </label>
                       <input
@@ -283,7 +292,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                         value={tarjetaFijaPesos}
                         onChange={(e) => setTarjetaFijaPesos(e.target.value)}
                         placeholder="2000.00"
-                        className={inputClass("font-mono border-emerald-600/60")}
+                        className={inputClass("w-full font-mono tabular-nums border-indigo-500/50")}
                       />
                       {tarjetaInvalida && (
                         <p className="text-[11px] text-red-300 mt-1">Debe ser mayor a $0.00</p>
@@ -291,81 +300,77 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     </div>
                   )}
                   <div>
-                    <label className="block text-xs text-zinc-400 mb-1">Banco</label>
+                    <label className="block text-xs text-[#A1A1AA] mb-1">Banco</label>
                     <input
                       type="text"
                       value={banco}
                       onChange={(e) => setBanco(e.target.value)}
                       placeholder="BBVA, Santander..."
-                      className={inputClass()}
+                      className={inputClass("w-full")}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-zinc-400 mb-1">CLABE / Cuenta</label>
+                    <label className="block text-xs text-[#A1A1AA] mb-1">CLABE / Cuenta</label>
                     <input
                       type="text"
                       value={clabe}
                       onChange={(e) => setClabe(e.target.value)}
-                      className={inputClass("font-mono")}
+                      className={inputClass("w-full font-mono")}
                     />
                   </div>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-white/10">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">CURP</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">CURP</label>
                   <input
                     type="text"
                     value={curp}
                     onChange={(e) => setCurp(e.target.value)}
-                    className={inputClass("font-mono uppercase text-xs")}
+                    className={inputClass("w-full font-mono uppercase text-xs")}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">RFC</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">RFC</label>
                   <input
                     type="text"
                     value={rfc}
                     onChange={(e) => setRfc(e.target.value)}
-                    className={inputClass("font-mono uppercase text-xs")}
+                    className={inputClass("w-full font-mono uppercase text-xs")}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">NSS</label>
+                  <label className="block text-xs text-[#A1A1AA] mb-1">NSS</label>
                   <input
                     type="text"
                     value={nss}
                     onChange={(e) => setNss(e.target.value)}
-                    className={inputClass("font-mono uppercase text-xs")}
+                    className={inputClass("w-full font-mono uppercase text-xs")}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs text-zinc-400 mb-1">Notas</label>
+                <label className="block text-xs text-[#A1A1AA] mb-1">Notas</label>
                 <input
                   type="text"
                   value={notas}
                   onChange={(e) => setNotas(e.target.value)}
-                  className={inputClass()}
+                  className={inputClass("w-full")}
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2 border-t border-zinc-800">
+              <div className="pt-3 flex justify-end gap-2 border-t border-white/10">
                 <button
                   type="button"
                   disabled={saving}
                   onClick={onClose}
                   className={btnClass("secondary")}
                 >
-                  Cancelar
+                  Cancelar (Esc)
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className={btnClass("primary")}
-                >
+                <button type="submit" disabled={saving} className={btnClass("primary")}>
                   {saving ? "Guardando..." : "Crear Empleado"}
                 </button>
               </div>

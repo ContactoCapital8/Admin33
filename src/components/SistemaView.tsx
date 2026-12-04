@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Database,
+  HardDrive,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 import { api } from "../api/nucleo";
 import type { SystemHealth } from "../types/nucleo";
-import { badgeClass, btnClass, LoadingBlock } from "./ui/primitives";
+import { btnClass, cardClass, LoadingBlock, StatusBadge } from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
 export function SistemaView() {
@@ -50,34 +57,38 @@ export function SistemaView() {
             value={`Conectado (v${health.app_version})`}
             ok={true}
             detail={health.offline_mode ? "100% Offline · Enteros en centavos" : "Desconocido"}
+            icon={<ShieldCheck className="w-4 h-4 text-emerald-400" />}
           />
           <Card
             label="Integridad SQLite"
             value={health.integrity_ok ? "OK — Base íntegra" : "FALLO DE INTEGRIDAD"}
             ok={health.integrity_ok}
             detail={`PRAGMA integrity_check: ${health.integrity_message}`}
+            icon={<CheckCircle2 className="w-4 h-4 text-emerald-400" />}
           />
           <Card
             label="Journal & Llaves Foráneas"
             value={`WAL: ${health.journal_mode.toUpperCase()} · FK: ${health.foreign_keys_enabled ? "ON" : "OFF"}`}
             ok={health.journal_mode.toLowerCase() === "wal" && health.foreign_keys_enabled}
             detail={`Esquema v${health.schema_version} (${health.applied_migrations} migración)`}
+            icon={<Database className="w-4 h-4 text-indigo-400" />}
           />
           <Card
             label="Respaldos Rotativos"
             value={`${health.total_backups} respaldo(s) en disco`}
             ok={health.total_backups > 0}
             detail={health.last_backup_path ?? "Sin respaldo"}
+            icon={<HardDrive className="w-4 h-4 text-indigo-400" />}
           />
 
-          <div className="md:col-span-2 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-1.5 text-xs font-mono">
+          <div className={`md:col-span-2 ${cardClass("p-4")} space-y-2 text-xs font-mono`}>
             <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-              <span className="text-zinc-400">Base de datos:</span>
-              <span className="text-zinc-200 break-all">{health.db_path}</span>
+              <span className="text-[#A1A1AA]">Base de datos:</span>
+              <span className="text-[#FAFAFA] break-all">{health.db_path}</span>
             </div>
             <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-              <span className="text-zinc-400">Carpeta backups:</span>
-              <span className="text-zinc-200 break-all">{health.backups_dir}</span>
+              <span className="text-[#A1A1AA]">Carpeta backups:</span>
+              <span className="text-[#FAFAFA] break-all">{health.backups_dir}</span>
             </div>
           </div>
         </section>
@@ -90,6 +101,7 @@ export function SistemaView() {
           disabled={loading}
           className={btnClass("secondary")}
         >
+          <RefreshCw className="w-4 h-4" />
           Re-verificar integridad
         </button>
         <button
@@ -98,6 +110,7 @@ export function SistemaView() {
           disabled={backingUp || loading}
           className={btnClass("primary")}
         >
+          <HardDrive className="w-4 h-4" />
           {backingUp ? "Respaldando..." : "Crear respaldo manual ahora"}
         </button>
       </div>
@@ -105,15 +118,30 @@ export function SistemaView() {
   );
 }
 
-function Card({ label, value, ok, detail }: { label: string; value: string; ok: boolean; detail: string }) {
+function Card({
+  label,
+  value,
+  ok,
+  detail,
+  icon,
+}: {
+  label: string;
+  value: string;
+  ok: boolean;
+  detail: string;
+  icon: React.ReactNode;
+}) {
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-4 space-y-1.5">
+    <div className={`${cardClass("p-4")} space-y-2`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs uppercase tracking-wider text-zinc-400">{label}</span>
-        <span className={badgeClass(ok ? "emerald" : "red")}>{ok ? "OK" : "ALERTA"}</span>
+        <span className="text-[11px] uppercase tracking-wider text-[#A1A1AA] flex items-center gap-1.5">
+          {icon}
+          {label}
+        </span>
+        <StatusBadge tone={ok ? "emerald" : "red"}>{ok ? "OK" : "ALERTA"}</StatusBadge>
       </div>
-      <p className="text-base font-semibold text-zinc-100">{value}</p>
-      <p className="text-xs text-zinc-400 font-mono break-all">{detail}</p>
+      <p className="text-base font-semibold text-[#FAFAFA] tabular-nums">{value}</p>
+      <p className="text-xs text-[#A1A1AA] font-mono break-all">{detail}</p>
     </div>
   );
 }

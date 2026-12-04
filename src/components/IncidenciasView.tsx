@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CalendarPlus,
+  ClipboardPaste,
+  Clock,
+  Lock,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { api } from "../api/nucleo";
 import { apiEtapa2 } from "../api/etapa2";
 import {
@@ -18,14 +27,16 @@ import {
 } from "../types/nucleo";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { EmpleadoCombobox } from "./ui/EmpleadoCombobox";
+import { SlideDrawer } from "./ui/SlideDrawer";
 import {
-  badgeClass,
   btnClass,
+  cardClass,
   EmptyState,
   inputClass,
   LoadingBlock,
   selectClass,
   ShortcutBar,
+  StatusBadge,
 } from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
@@ -44,6 +55,14 @@ const TIPOS_INCIDENCIA: { value: TipoIncidencia; label: string }[] = [
   { value: "INCAPACIDAD", label: "Incapacidad" },
   { value: "VACACIONES", label: "Vacaciones" },
 ];
+
+function incidenciaTone(tipo: string): "red" | "amber" | "indigo" | "emerald" | "neutral" {
+  if (tipo === "FALTA" || tipo === "DESCUENTO") return "red";
+  if (tipo === "RETARDO" || tipo === "PERMISO_SIN_GOCE" || tipo === "INCAPACIDAD") return "amber";
+  if (tipo === "BONO") return "emerald";
+  if (tipo === "HORA_EXTRA" || tipo === "VACACIONES") return "indigo";
+  return "neutral";
+}
 
 export function IncidenciasView({ sucursales }: Props) {
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
@@ -261,14 +280,14 @@ export function IncidenciasView({ sucursales }: Props) {
   return (
     <div className="space-y-4">
       {/* Selector de Periodo */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 flex flex-wrap items-center justify-between gap-3">
+      <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-zinc-400">Periodo:</span>
+            <span className="text-xs text-[#A1A1AA]">Periodo:</span>
             <select
               value={periodoId ?? ""}
               onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
-              className={selectClass("font-mono text-xs")}
+              className={selectClass("text-xs tabular-nums min-w-[260px]")}
             >
               {periodos.length === 0 ? (
                 <option value="">Sin periodos creados</option>
@@ -299,53 +318,44 @@ export function IncidenciasView({ sucursales }: Props) {
 
           <button
             type="button"
-            onClick={() => setShowNuevoPeriodo((v) => !v)}
+            onClick={() => setShowNuevoPeriodo(true)}
             className={btnClass("secondary", "sm")}
           >
-            {showNuevoPeriodo ? "Cerrar Nuevo Periodo" : "+ Nuevo Periodo"}
+            <CalendarPlus className="w-3.5 h-3.5" />
+            Nuevo Periodo
           </button>
         </div>
 
-        <div className="inline-flex rounded-md border border-zinc-700 overflow-hidden text-xs">
+        <div className="inline-flex rounded-lg border border-white/10 bg-[#09090B] p-1 text-xs">
           <button
             type="button"
             onClick={() => setModo("MANUAL")}
-            className={`px-3 py-1.5 font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
               modo === "MANUAL"
-                ? "bg-emerald-600 text-zinc-950 font-semibold"
-                : "bg-zinc-950 text-zinc-300 hover:bg-zinc-800"
+                ? "bg-indigo-500 text-white"
+                : "text-[#A1A1AA] hover:text-[#FAFAFA]"
             }`}
           >
+            <Clock className="w-3.5 h-3.5" />
             Captura Ágil
           </button>
           <button
             type="button"
             onClick={() => setModo("EXCEL")}
-            className={`px-3 py-1.5 font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
               modo === "EXCEL"
-                ? "bg-emerald-600 text-zinc-950 font-semibold"
-                : "bg-zinc-950 text-zinc-300 hover:bg-zinc-800"
+                ? "bg-indigo-500 text-white"
+                : "text-[#A1A1AA] hover:text-[#FAFAFA]"
             }`}
           >
+            <ClipboardPaste className="w-3.5 h-3.5" />
             Pegar desde Excel (Ctrl+V)
           </button>
         </div>
       </div>
 
-      {showNuevoPeriodo && (
-        <NuevoPeriodoForm
-          onCreated={async (p) => {
-            setShowNuevoPeriodo(false);
-            await cargarCatalogos();
-            setPeriodoId(p.id);
-            setFecha(p.fecha_inicio);
-            notifySuccess(`Periodo ${p.codigo} creado en BORRADOR.`);
-          }}
-        />
-      )}
-
-      {!periodoActual && !showNuevoPeriodo && (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60">
+      {!periodoActual && (
+        <div className={cardClass()}>
           <EmptyState
             title="No hay periodos de nómina creados"
             description="Crea tu primer periodo (semanal, quincenal o mensual) para empezar a capturar incidencias."
@@ -355,7 +365,8 @@ export function IncidenciasView({ sucursales }: Props) {
                 onClick={() => setShowNuevoPeriodo(true)}
                 className={btnClass("primary")}
               >
-                + Crear primer periodo
+                <CalendarPlus className="w-4 h-4" />
+                Crear primer periodo
               </button>
             }
           />
@@ -363,20 +374,23 @@ export function IncidenciasView({ sucursales }: Props) {
       )}
 
       {periodoActual && esCerrado && (
-        <div className="rounded border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200">
-          El periodo <span className="font-mono">{periodoActual.codigo}</span> está CERRADO. Las
-          incidencias están en modo solo lectura.
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 flex items-center gap-2.5 text-xs text-amber-200">
+          <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>
+            El periodo <span className="font-mono font-semibold">{periodoActual.codigo}</span> está
+            CERRADO. Las incidencias están en modo solo lectura.
+          </span>
         </div>
       )}
 
       {periodoActual && !esCerrado && modo === "MANUAL" && (
         <form
           onSubmit={(e) => void handleCrearManual(e)}
-          className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3"
+          className={`${cardClass("p-4")} space-y-3.5`}
         >
           <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
             <div className="sm:col-span-2">
-              <label className="block text-xs text-zinc-400 mb-1">Empleado (buscar) *</label>
+              <label className="block text-xs text-[#A1A1AA] mb-1">Empleado (buscar) *</label>
               <EmpleadoCombobox
                 empleados={empleados}
                 value={empleadoId}
@@ -386,7 +400,7 @@ export function IncidenciasView({ sucursales }: Props) {
             </div>
 
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">Tipo *</label>
+              <label className="block text-xs text-[#A1A1AA] mb-1">Tipo *</label>
               <select
                 value={tipo}
                 onChange={(e) => setTipo(e.target.value as TipoIncidencia)}
@@ -401,45 +415,47 @@ export function IncidenciasView({ sucursales }: Props) {
             </div>
 
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">Fecha *</label>
+              <label className="block text-xs text-[#A1A1AA] mb-1">Fecha *</label>
               <input
                 type="date"
                 required
                 value={fecha}
                 onChange={(e) => setFecha(e.target.value)}
                 className={inputClass(
-                  `font-mono ${fechaFueraDePeriodo ? "border-amber-500/70" : ""}`
+                  `w-full font-mono tabular-nums ${
+                    fechaFueraDePeriodo ? "border-amber-500/70" : ""
+                  }`
                 )}
               />
             </div>
 
             {tipo !== "BONO" && tipo !== "DESCUENTO" ? (
               <div>
-                <label className="block text-xs text-zinc-400 mb-1">Cantidad (días/hrs)</label>
+                <label className="block text-xs text-[#A1A1AA] mb-1">Cantidad (días/hrs)</label>
                 <input
                   type="text"
                   value={cantidadStr}
                   onChange={(e) => setCantidadStr(e.target.value)}
                   placeholder="1 o 1.5"
-                  className={inputClass("font-mono")}
+                  className={inputClass("w-full font-mono tabular-nums")}
                 />
               </div>
             ) : (
               <div>
-                <label className="block text-xs text-emerald-300 mb-1">Monto ($) *</label>
+                <label className="block text-xs text-indigo-300 mb-1">Monto ($) *</label>
                 <input
                   type="text"
                   required
                   value={montoStr}
                   onChange={(e) => setMontoStr(e.target.value)}
                   placeholder="500.00"
-                  className={inputClass("font-mono border-emerald-600/60")}
+                  className={inputClass("w-full font-mono tabular-nums border-indigo-500/50")}
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">
+              <label className="block text-xs text-[#A1A1AA] mb-1">
                 {tipo === "BONO" || tipo === "DESCUENTO" ? "Descripción" : "Monto Fijo ($) opc."}
               </label>
               {tipo === "BONO" || tipo === "DESCUENTO" ? (
@@ -448,7 +464,7 @@ export function IncidenciasView({ sucursales }: Props) {
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
                   placeholder="Motivo..."
-                  className={inputClass()}
+                  className={inputClass("w-full")}
                 />
               ) : (
                 <input
@@ -456,14 +472,15 @@ export function IncidenciasView({ sucursales }: Props) {
                   value={montoStr}
                   onChange={(e) => setMontoStr(e.target.value)}
                   placeholder="0.00"
-                  className={inputClass("font-mono")}
+                  className={inputClass("w-full font-mono tabular-nums")}
                 />
               )}
             </div>
           </div>
 
           {fechaFueraDePeriodo && (
-            <p className="text-[11px] text-amber-300">
+            <p className="text-[11px] text-amber-300 flex items-center gap-1.5 tabular-nums">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               Advertencia: la fecha {fecha} está fuera del rango del periodo (
               {periodoActual.fecha_inicio} al {periodoActual.fecha_fin}).
             </p>
@@ -484,22 +501,23 @@ export function IncidenciasView({ sucursales }: Props) {
               disabled={saving || empleados.length === 0}
               className={`${btnClass("primary")} ml-auto`}
             >
-              {saving ? "Guardando..." : "+ Registrar Incidencia"}
+              <Plus className="w-4 h-4" />
+              {saving ? "Guardando..." : "Registrar Incidencia"}
             </button>
           </div>
         </form>
       )}
 
       {periodoActual && !esCerrado && modo === "EXCEL" && (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
+        <div className={`${cardClass("p-4")} space-y-3`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-zinc-100">
+              <h3 className="text-sm font-semibold text-[#FAFAFA]">
                 Importar Tabla desde Excel (Ctrl+V)
               </h3>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-[#A1A1AA]">
                 Columnas esperadas (tabuladas):{" "}
-                <span className="font-mono text-zinc-200">
+                <span className="font-mono text-[#FAFAFA]">
                   numero_empleado | tipo | fecha | cantidad | monto | descripcion
                 </span>
               </p>
@@ -510,13 +528,18 @@ export function IncidenciasView({ sucursales }: Props) {
                 onClick={() => void handlePegarPortapapeles()}
                 className={btnClass("secondary", "sm")}
               >
+                <ClipboardPaste className="w-3.5 h-3.5" />
                 Pegar desde portapapeles
               </button>
               {preview && (
                 <>
-                  <span className={badgeClass("emerald")}>{preview.total_validas} válida(s)</span>
+                  <StatusBadge tone="emerald">
+                    <span className="tabular-nums">{preview.total_validas} válida(s)</span>
+                  </StatusBadge>
                   {preview.total_errores > 0 && (
-                    <span className={badgeClass("red")}>{preview.total_errores} con error</span>
+                    <StatusBadge tone="red">
+                      <span className="tabular-nums">{preview.total_errores} con error</span>
+                    </StatusBadge>
                   )}
                 </>
               )}
@@ -530,42 +553,46 @@ export function IncidenciasView({ sucursales }: Props) {
             placeholder={
               "EMP-001\tFALTA\t2026-02-04\t1\t0\tFalta injustificada\nEMP-002\tHORA_EXTRA\t05/02/2026\t2.5\t0\tInventario"
             }
-            className={`${inputClass("font-mono text-xs p-3")}`}
+            className={inputClass("w-full font-mono text-xs p-3 tabular-nums")}
           />
 
           {preview && preview.filas.length > 0 && (
-            <div className="overflow-x-auto rounded border border-zinc-800 max-h-60 overflow-y-auto">
+            <div className="overflow-x-auto rounded-lg border border-white/10 max-h-60 overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
                   <tr>
-                    <th className="px-3 py-2">Línea</th>
-                    <th className="px-3 py-2">Empleado</th>
-                    <th className="px-3 py-2">Tipo</th>
-                    <th className="px-3 py-2">Fecha</th>
-                    <th className="px-3 py-2 text-right">Cant.</th>
-                    <th className="px-3 py-2 text-right">Monto</th>
-                    <th className="px-3 py-2">Validación</th>
+                    <th className="px-3.5 py-2">Línea</th>
+                    <th className="px-3.5 py-2">Empleado</th>
+                    <th className="px-3.5 py-2">Tipo</th>
+                    <th className="px-3.5 py-2">Fecha</th>
+                    <th className="px-3.5 py-2 text-right">Cant.</th>
+                    <th className="px-3.5 py-2 text-right">Monto</th>
+                    <th className="px-3.5 py-2">Validación</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/70">
+                <tbody className="divide-y divide-white/5">
                   {preview.filas.map((f) => (
-                    <tr key={f.linea} className={f.valida ? "" : "bg-red-950/35"}>
-                      <td className="px-3 py-1.5 font-mono text-zinc-400">{f.linea}</td>
-                      <td className="px-3 py-1.5">
-                        <span className="font-mono text-emerald-300">{f.numero_empleado}</span>{" "}
-                        <span className="text-zinc-300">{f.nombre_empleado ?? ""}</span>
+                    <tr key={f.linea} className={f.valida ? "" : "bg-red-500/10"}>
+                      <td className="px-3.5 py-2 font-mono text-[#A1A1AA] tabular-nums">
+                        {f.linea}
                       </td>
-                      <td className="px-3 py-1.5 font-mono">{f.tipo}</td>
-                      <td className="px-3 py-1.5 font-mono">{f.fecha}</td>
-                      <td className="px-3 py-1.5 text-right font-mono">
+                      <td className="px-3.5 py-2">
+                        <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                          {f.numero_empleado}
+                        </span>
+                        <span className="text-[#FAFAFA]">{f.nombre_empleado ?? ""}</span>
+                      </td>
+                      <td className="px-3.5 py-2 font-mono">{f.tipo}</td>
+                      <td className="px-3.5 py-2 font-mono tabular-nums">{f.fecha}</td>
+                      <td className="px-3.5 py-2 text-right tabular-nums">
                         {formatCentesimas(f.cantidad_centesimas)}
                       </td>
-                      <td className="px-3 py-1.5 text-right font-mono">
+                      <td className="px-3.5 py-2 text-right tabular-nums">
                         {formatCentavos(f.monto_centavos)}
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td className="px-3.5 py-2">
                         {f.valida ? (
-                          <span className="text-emerald-300 font-mono">OK</span>
+                          <StatusBadge tone="emerald">OK</StatusBadge>
                         ) : (
                           <span className="text-red-300">{f.error}</span>
                         )}
@@ -606,26 +633,28 @@ export function IncidenciasView({ sucursales }: Props) {
 
       {/* Tabla de incidencias */}
       {periodoActual && (
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-zinc-400">
-              Incidencias registradas en {periodoActual.codigo} ({incidencias.length})
+        <section className={cardClass("overflow-hidden")}>
+          <div className="px-4 py-3 border-b border-white/10 bg-[#18181B]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#A1A1AA] tabular-nums">
+              Incidencias registradas en{" "}
+              <strong className="text-[#FAFAFA] font-mono">{periodoActual.codigo}</strong> (
+              {incidencias.length})
             </span>
             {incidencias.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className={badgeClass("red")}>
+              <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+                <StatusBadge tone="red">
                   Faltas/PSG: {formatCentesimas(resumenChips.faltas)} d
-                </span>
-                <span className={badgeClass("amber")}>Retardos: {resumenChips.retardos}</span>
-                <span className={badgeClass("sky")}>
+                </StatusBadge>
+                <StatusBadge tone="amber">Retardos: {resumenChips.retardos}</StatusBadge>
+                <StatusBadge tone="indigo">
                   H. Extra: {formatCentesimas(resumenChips.horasExtra)} h
-                </span>
-                <span className={badgeClass("emerald")}>
+                </StatusBadge>
+                <StatusBadge tone="emerald">
                   Bonos: {formatCentavos(resumenChips.bonosCentavos)}
-                </span>
-                <span className={badgeClass("neutral")}>
+                </StatusBadge>
+                <StatusBadge tone="neutral">
                   Desc.: {formatCentavos(resumenChips.descCentavos)}
-                </span>
+                </StatusBadge>
               </div>
             )}
           </div>
@@ -638,49 +667,56 @@ export function IncidenciasView({ sucursales }: Props) {
               description="Captura arriba de forma individual o pega una tabla directamente desde Excel."
             />
           ) : (
-            <div className="overflow-x-auto max-h-[52vh] overflow-y-auto">
+            <div className="overflow-x-auto max-h-[54vh] overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
                   <tr>
-                    <th className="px-3 py-2">Fecha</th>
-                    <th className="px-3 py-2">Empleado</th>
-                    <th className="px-3 py-2">Sucursal</th>
-                    <th className="px-3 py-2">Tipo</th>
-                    <th className="px-3 py-2 text-right">Cantidad</th>
-                    <th className="px-3 py-2 text-right">Monto</th>
-                    <th className="px-3 py-2">Descripción</th>
-                    <th className="px-3 py-2">Origen</th>
-                    <th className="px-3 py-2 text-right">Acción</th>
+                    <th className="px-3.5 py-2.5">Fecha</th>
+                    <th className="px-3.5 py-2.5">Empleado</th>
+                    <th className="px-3.5 py-2.5">Sucursal</th>
+                    <th className="px-3.5 py-2.5">Tipo</th>
+                    <th className="px-3.5 py-2.5 text-right">Cantidad</th>
+                    <th className="px-3.5 py-2.5 text-right">Monto</th>
+                    <th className="px-3.5 py-2.5">Descripción</th>
+                    <th className="px-3.5 py-2.5">Origen</th>
+                    <th className="px-3.5 py-2.5 text-right">Acción</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/70">
+                <tbody className="divide-y divide-white/5">
                   {incidencias.map((inc) => (
-                    <tr key={inc.id} className="hover:bg-zinc-800/40">
-                      <td className="px-3 py-2 font-mono text-zinc-300">{inc.fecha}</td>
-                      <td className="px-3 py-2">
-                        <span className="font-mono text-emerald-300">{inc.numero_empleado}</span>{" "}
-                        <span className="text-zinc-100">{inc.nombre_completo}</span>
+                    <tr key={inc.id} className="hover:bg-[#18181B]/60">
+                      <td className="px-3.5 py-2.5 font-mono text-[#FAFAFA] tabular-nums">
+                        {inc.fecha}
                       </td>
-                      <td className="px-3 py-2 text-zinc-400">{inc.sucursal_nombre}</td>
-                      <td className="px-3 py-2 font-mono text-zinc-200">{inc.tipo}</td>
-                      <td className="px-3 py-2 text-right font-mono text-zinc-200">
+                      <td className="px-3.5 py-2.5">
+                        <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                          {inc.numero_empleado}
+                        </span>
+                        <span className="text-[#FAFAFA]">{inc.nombre_completo}</span>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-[#A1A1AA]">{inc.sucursal_nombre}</td>
+                      <td className="px-3.5 py-2.5">
+                        <StatusBadge tone={incidenciaTone(inc.tipo)}>{inc.tipo}</StatusBadge>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
                         {formatCentesimas(inc.cantidad_centesimas)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono text-zinc-100">
+                      <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
                         {inc.monto_centavos > 0 ? formatCentavos(inc.monto_centavos) : "—"}
                       </td>
-                      <td className="px-3 py-2 text-zinc-300">{inc.descripcion || "—"}</td>
-                      <td className="px-3 py-2 font-mono text-[10px] text-zinc-400">
+                      <td className="px-3.5 py-2.5 text-[#A1A1AA]">{inc.descripcion || "—"}</td>
+                      <td className="px-3.5 py-2.5 font-mono text-[10px] text-[#A1A1AA]">
                         {inc.origen}
                       </td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-3.5 py-2.5 text-right">
                         {!esCerrado && (
                           <button
                             type="button"
                             onClick={() => setEliminarTarget(inc)}
                             className={btnClass("danger", "sm")}
+                            title="Eliminar incidencia"
                           >
-                            Eliminar
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </td>
@@ -699,6 +735,25 @@ export function IncidenciasView({ sucursales }: Props) {
           { key: "Ctrl+V", label: "Pegar tabla en pestaña Excel" },
         ]}
       />
+
+      {/* SlideDrawer para Crear Nuevo Periodo */}
+      <SlideDrawer
+        open={showNuevoPeriodo}
+        title="Nuevo Periodo de Nómina"
+        subtitle="Se creará en estado BORRADOR para capturar incidencias y calcular pre-nómina."
+        onClose={() => setShowNuevoPeriodo(false)}
+      >
+        <NuevoPeriodoForm
+          onCancel={() => setShowNuevoPeriodo(false)}
+          onCreated={async (p) => {
+            setShowNuevoPeriodo(false);
+            await cargarCatalogos();
+            setPeriodoId(p.id);
+            setFecha(p.fecha_inicio);
+            notifySuccess(`Periodo ${p.codigo} creado en BORRADOR.`);
+          }}
+        />
+      </SlideDrawer>
 
       <ConfirmDialog
         open={eliminarTarget !== null}
@@ -724,7 +779,13 @@ export function IncidenciasView({ sucursales }: Props) {
   );
 }
 
-function NuevoPeriodoForm({ onCreated }: { onCreated: (p: Periodo) => Promise<void> }) {
+function NuevoPeriodoForm({
+  onCancel,
+  onCreated,
+}: {
+  onCancel: () => void;
+  onCreated: (p: Periodo) => Promise<void>;
+}) {
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [tipoPeriodo, setTipoPeriodo] = useState<TipoPeriodo>("QUINCENAL");
@@ -757,88 +818,103 @@ function NuevoPeriodoForm({ onCreated }: { onCreated: (p: Periodo) => Promise<vo
   };
 
   return (
-    <form
-      onSubmit={(e) => void handleSubmit(e)}
-      className="rounded-lg border border-emerald-500/30 bg-zinc-900/80 p-4 space-y-3"
-    >
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
-        Nuevo Periodo de Nómina (BORRADOR)
-      </h3>
-      <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
-        <input
-          type="text"
-          required
-          value={codigo}
-          onChange={(e) => setCodigo(e.target.value)}
-          placeholder="2026-Q23"
-          className={inputClass("font-mono uppercase text-xs")}
-        />
-        <input
-          type="text"
-          required
-          value={nombre}
-          onChange={(e) => setNombre(e.target.value)}
-          placeholder="1ra Quincena Dic"
-          className={`sm:col-span-2 ${inputClass()}`}
-        />
-        <select
-          value={tipoPeriodo}
-          onChange={(e) => {
-            const tp = e.target.value as TipoPeriodo;
-            setTipoPeriodo(tp);
-            setDiasPeriodo(tp === "SEMANAL" ? "7" : tp === "MENSUAL" ? "30" : "15");
-          }}
-          className={selectClass("font-mono text-xs")}
-        >
-          <option value="SEMANAL">SEMANAL</option>
-          <option value="QUINCENAL">QUINCENAL</option>
-          <option value="MENSUAL">MENSUAL</option>
-          <option value="ESPECIAL">ESPECIAL</option>
-        </select>
-        <input
-          type="number"
-          min={1}
-          required
-          value={diasPeriodo}
-          onChange={(e) => setDiasPeriodo(e.target.value)}
-          className={inputClass("font-mono text-xs")}
-          title="Días del periodo"
-        />
-        <button type="submit" disabled={saving} className={btnClass("primary")}>
-          {saving ? "Creando..." : "Crear Periodo"}
-        </button>
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Código *</label>
+          <input
+            type="text"
+            required
+            value={codigo}
+            onChange={(e) => setCodigo(e.target.value)}
+            placeholder="2026-Q23"
+            className={inputClass("w-full font-mono uppercase text-xs")}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Tipo *</label>
+          <select
+            value={tipoPeriodo}
+            onChange={(e) => {
+              const tp = e.target.value as TipoPeriodo;
+              setTipoPeriodo(tp);
+              setDiasPeriodo(tp === "SEMANAL" ? "7" : tp === "MENSUAL" ? "30" : "15");
+            }}
+            className={selectClass("w-full font-mono text-xs")}
+          >
+            <option value="SEMANAL">SEMANAL</option>
+            <option value="QUINCENAL">QUINCENAL</option>
+            <option value="MENSUAL">MENSUAL</option>
+            <option value="ESPECIAL">ESPECIAL</option>
+          </select>
+        </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-zinc-400">Inicio:</span>
+
+      <div className="grid grid-cols-3 gap-3">
+        <div className="col-span-2 space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Nombre del periodo *</label>
+          <input
+            type="text"
+            required
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            placeholder="1ra Quincena Dic"
+            className={inputClass("w-full")}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Días *</label>
+          <input
+            type="number"
+            min={1}
+            required
+            value={diasPeriodo}
+            onChange={(e) => setDiasPeriodo(e.target.value)}
+            className={inputClass("w-full font-mono text-xs tabular-nums")}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Inicio *</label>
           <input
             type="date"
             required
             value={fechaInicio}
             onChange={(e) => setFechaInicio(e.target.value)}
-            className={inputClass("font-mono text-xs")}
+            className={inputClass("w-full font-mono text-xs tabular-nums")}
           />
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-zinc-400">Fin:</span>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Fin *</label>
           <input
             type="date"
             required
             value={fechaFin}
             onChange={(e) => setFechaFin(e.target.value)}
-            className={inputClass("font-mono text-xs")}
+            className={inputClass("w-full font-mono text-xs tabular-nums")}
           />
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-zinc-400">Pago:</span>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Fecha Pago *</label>
           <input
             type="date"
             required
             value={fechaPago}
             onChange={(e) => setFechaPago(e.target.value)}
-            className={inputClass("font-mono text-xs")}
+            className={inputClass("w-full font-mono text-xs tabular-nums")}
           />
         </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+        <button type="button" onClick={onCancel} className={btnClass("secondary")}>
+          Cancelar
+        </button>
+        <button type="submit" disabled={saving} className={btnClass("primary")}>
+          {saving ? "Creando..." : "Crear Periodo"}
+        </button>
       </div>
     </form>
   );

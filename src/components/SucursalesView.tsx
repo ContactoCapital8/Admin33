@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from "react";
+import { Building2, MapPin, Pencil, Plus, Users, X } from "lucide-react";
 import { api } from "../api/nucleo";
 import type { Sucursal } from "../types/nucleo";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
-import { badgeClass, btnClass, EmptyState, inputClass, ShortcutBar } from "./ui/primitives";
+import {
+  btnClass,
+  cardClass,
+  EmptyState,
+  inputClass,
+  ShortcutBar,
+  StatusBadge,
+} from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
 interface Props {
@@ -108,14 +116,19 @@ export function SucursalesView({ sucursales, onRefresh }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-          <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-100">Sucursales Registradas</h2>
-              <p className="text-xs text-zinc-400">
-                {sucursales.length} sucursal(es) · Haz clic en una fila para editar
-              </p>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <section className={`${cardClass("overflow-hidden")} lg:col-span-7`}>
+          <div className="px-4 py-3.5 border-b border-white/10 bg-[#18181B]/60 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-indigo-400">
+                <Building2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-[#FAFAFA]">Sucursales Registradas</h2>
+                <p className="text-xs text-[#A1A1AA] tabular-nums">
+                  {sucursales.length} sucursal(es) · Haz clic en una fila para editar
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -125,7 +138,8 @@ export function SucursalesView({ sucursales, onRefresh }: Props) {
               }}
               className={btnClass("secondary", "sm")}
             >
-              + Nueva (Ctrl+N)
+              <Plus className="w-3.5 h-3.5" />
+              Nueva (Ctrl+N)
             </button>
           </div>
 
@@ -140,48 +154,55 @@ export function SucursalesView({ sucursales, onRefresh }: Props) {
                     onClick={() => codigoRef.current?.focus()}
                     className={btnClass("primary")}
                   >
+                    <Plus className="w-4 h-4" />
                     Crear primera sucursal
                   </button>
                 }
               />
             ) : (
-              <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-zinc-950 text-xs uppercase text-zinc-400 border-b border-zinc-800">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-[#09090B] text-[11px] uppercase tracking-wider text-[#A1A1AA] border-b border-white/10">
                   <tr>
                     <th className="px-4 py-2.5">Código</th>
-                    <th className="px-4 py-2.5">Nombre</th>
+                    <th className="px-4 py-2.5">Nombre / Dirección</th>
                     <th className="px-4 py-2.5 text-right">Activos</th>
                     <th className="px-4 py-2.5">Estado</th>
                     <th className="px-4 py-2.5 text-right">Acción</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/70">
+                <tbody className="divide-y divide-white/5">
                   {sucursales.map((s) => (
                     <tr
                       key={s.id}
                       onClick={() => handleSelectEdit(s)}
                       className={`cursor-pointer transition ${
-                        editId === s.id
-                          ? "bg-amber-500/10"
-                          : "hover:bg-zinc-800/50"
+                        editId === s.id ? "bg-indigo-500/12" : "hover:bg-[#18181B]/70"
                       }`}
                     >
-                      <td className="px-4 py-2.5 font-mono text-xs text-emerald-300">
+                      <td className="px-4 py-3 font-mono text-indigo-400 tabular-nums">
                         {s.codigo}
                       </td>
-                      <td className="px-4 py-2.5">
-                        <div className="font-medium text-zinc-100">{s.nombre}</div>
-                        {s.direccion && <div className="text-xs text-zinc-400">{s.direccion}</div>}
+                      <td className="px-4 py-3">
+                        <div className="text-sm font-medium text-[#FAFAFA]">{s.nombre}</div>
+                        {s.direccion && (
+                          <div className="text-xs text-[#A1A1AA] flex items-center gap-1 mt-0.5">
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span>{s.direccion}</span>
+                          </div>
+                        )}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-300">
-                        {s.empleados_activos}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span className={badgeClass(s.activa ? "emerald" : "neutral")}>
-                          {s.activa ? "ACTIVA" : "INACTIVA"}
+                      <td className="px-4 py-3 text-right text-[#FAFAFA] tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <Users className="w-3 h-3 text-[#A1A1AA]" />
+                          {s.empleados_activos}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-4 py-3">
+                        <StatusBadge tone={s.activa ? "emerald" : "neutral"}>
+                          {s.activa ? "ACTIVA" : "INACTIVA"}
+                        </StatusBadge>
+                      </td>
+                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => {
@@ -205,35 +226,35 @@ export function SucursalesView({ sucursales, onRefresh }: Props) {
         </section>
 
         <section
-          className={`lg:col-span-5 rounded-lg border p-5 space-y-4 h-fit transition ${
-            editId !== null
-              ? "border-amber-500/50 bg-zinc-900/80"
-              : "border-zinc-800 bg-zinc-900/60"
+          className={`lg:col-span-5 ${cardClass("p-5")} space-y-4 transition ${
+            editId !== null ? "border-indigo-500/40" : ""
           }`}
         >
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+          <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-zinc-100">
+              {editId !== null ? (
+                <Pencil className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Plus className="w-4 h-4 text-indigo-400" />
+              )}
+              <h3 className="text-sm font-semibold text-[#FAFAFA]">
                 {editId === null ? "Nueva Sucursal" : "Editar Sucursal"}
               </h3>
               {editId !== null && (
-                <span className={badgeClass("amber")}>Editando {codigoTrim || `#${editId}`}</span>
+                <StatusBadge tone="amber">{codigoTrim || `#${editId}`}</StatusBadge>
               )}
             </div>
             {editId !== null && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className={btnClass("ghost", "sm")}
-              >
+              <button type="button" onClick={resetForm} className={btnClass("ghost", "sm")}>
+                <X className="w-3.5 h-3.5" />
                 Cancelar (Esc)
               </button>
             )}
           </div>
 
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Código *</label>
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-[#FAFAFA]">Código *</label>
               <input
                 ref={codigoRef}
                 type="text"
@@ -241,40 +262,42 @@ export function SucursalesView({ sucursales, onRefresh }: Props) {
                 value={codigo}
                 onChange={(e) => setCodigo(e.target.value)}
                 placeholder="Ej. SUC-01"
-                className={inputClass("font-mono uppercase")}
+                className={inputClass("w-full font-mono uppercase")}
               />
             </div>
 
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Nombre de Sucursal *</label>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-[#FAFAFA]">
+                Nombre de Sucursal *
+              </label>
               <input
                 type="text"
                 required
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ej. Matriz Centro"
-                className={inputClass()}
+                className={inputClass("w-full")}
               />
             </div>
 
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Dirección</label>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-[#FAFAFA]">Dirección</label>
               <input
                 type="text"
                 value={direccion}
                 onChange={(e) => setDireccion(e.target.value)}
                 placeholder="Calle, número, colonia"
-                className={inputClass()}
+                className={inputClass("w-full")}
               />
             </div>
 
             {editId !== null && (
-              <label className="flex items-center gap-2 text-xs text-zinc-300 pt-1">
+              <label className="flex items-center gap-2 text-xs text-[#FAFAFA] pt-1">
                 <input
                   type="checkbox"
                   checked={activa}
                   onChange={(e) => setActiva(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-950 text-emerald-500"
+                  className="rounded border-white/20 bg-[#18181B] text-indigo-500"
                 />
                 Sucursal activa
               </label>
@@ -316,7 +339,7 @@ export function SucursalesView({ sucursales, onRefresh }: Props) {
             ¿Seguro que deseas desactivar <strong>{confirmToggle?.nombre}</strong>? No podrás asignar
             nuevos empleados a esta sucursal hasta reactivarla.
             {confirmToggle && confirmToggle.empleados_activos > 0 && (
-              <span className="block mt-2 text-amber-300">
+              <span className="block mt-2 text-amber-300 tabular-nums">
                 Nota: actualmente tiene {confirmToggle.empleados_activos} empleado(s) activo(s).
               </span>
             )}

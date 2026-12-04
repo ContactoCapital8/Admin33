@@ -1,4 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Database,
+  KeyRound,
+  Lock,
+  Shield,
+  UserPlus,
+} from "lucide-react";
 import { apiEtapa5 } from "../api/etapa5";
 import type {
   RespaldoCifradoInfo,
@@ -8,7 +16,13 @@ import type {
 } from "../types/etapa5";
 import { SistemaView } from "./SistemaView";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
-import { badgeClass, btnClass, inputClass, selectClass } from "./ui/primitives";
+import {
+  btnClass,
+  cardClass,
+  inputClass,
+  selectClass,
+  StatusBadge,
+} from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
 interface Props {
@@ -157,19 +171,29 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
 
   return (
     <div className="space-y-4 max-w-5xl">
-      <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-2">
+      <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#111114] border border-white/10 p-1">
         <button
           type="button"
           onClick={() => setSubTab("ACCESO")}
-          className={btnClass(subTab === "ACCESO" ? "primary" : "secondary", "sm")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+            subTab === "ACCESO"
+              ? "bg-indigo-500 text-white"
+              : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+          }`}
         >
+          <Shield className="w-3.5 h-3.5" />
           Control de Acceso, Roles y Cifrado (.rhbak)
         </button>
         <button
           type="button"
           onClick={() => setSubTab("SQLITE")}
-          className={btnClass(subTab === "SQLITE" ? "primary" : "secondary", "sm")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+            subTab === "SQLITE"
+              ? "bg-indigo-500 text-white"
+              : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+          }`}
         >
+          <Database className="w-3.5 h-3.5" />
           Diagnóstico SQLite WAL y Respaldos
         </button>
       </div>
@@ -178,57 +202,63 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
         <SistemaView />
       ) : (
         <div className="space-y-5">
-          {/* Matriz clara de permisos por rol */}
+          {/* Matriz de permisos por rol */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 space-y-1">
+            <div className={`${cardClass("p-3.5")} space-y-1.5`}>
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-zinc-100">ADMIN</span>
-                <span className={badgeClass("emerald")}>Control Total</span>
+                <span className="font-semibold text-[#FAFAFA]">ADMIN</span>
+                <StatusBadge tone="emerald">Control Total</StatusBadge>
               </div>
-              <p className="text-zinc-400">
-                Crea/desactiva usuarios, genera respaldos manuales o cifrados <code>.rhbak</code> y
-                opera todos los módulos sin restricciones.
+              <p className="text-[#A1A1AA]">
+                Crea/desactiva usuarios, genera respaldos manuales o cifrados{" "}
+                <code className="text-[#FAFAFA]">.rhbak</code> y opera todos los módulos sin
+                restricciones.
               </p>
             </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 space-y-1">
+            <div className={`${cardClass("p-3.5")} space-y-1.5`}>
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-zinc-100">NOMINA</span>
-                <span className={badgeClass("sky")}>Operación RH</span>
+                <span className="font-semibold text-[#FAFAFA]">NOMINA</span>
+                <StatusBadge tone="indigo">Operación RH</StatusBadge>
               </div>
-              <p className="text-zinc-400">
+              <p className="text-[#A1A1AA]">
                 Gestiona empleados, salarios, incidencias, préstamos, cálculo/cierre de nómina,
                 auditoría Excel e impresión en lote.
               </p>
             </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 space-y-1">
+            <div className={`${cardClass("p-3.5")} space-y-1.5`}>
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-zinc-100">CONSULTA</span>
-                <span className={badgeClass("amber")}>Solo Lectura</span>
+                <span className="font-semibold text-[#FAFAFA]">CONSULTA</span>
+                <StatusBadge tone="amber">Solo Lectura</StatusBadge>
               </div>
-              <p className="text-zinc-400">
+              <p className="text-[#A1A1AA]">
                 Consulta recibos, analítica y exporta Excel; recibe{" "}
-                <code>CURP / RFC / NSS / CLABE</code> enmascarados.
+                <code className="text-[#FAFAFA]">CURP / RFC / NSS / CLABE</code> enmascarados.
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-100">
-                  Usuarios Locales (PBKDF2-HMAC-SHA256)
-                </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  {sesion?.usuarios_configurados
-                    ? "Control de acceso activo."
-                    : "Sin usuarios registrados aún. Crea el primer usuario ADMIN para activar bloqueo por contraseña."}
-                </p>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <section className={`${cardClass("p-4")} lg:col-span-7 space-y-4`}>
+              <div className="flex items-start gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-indigo-400 shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                    Usuarios Locales (PBKDF2-HMAC-SHA256)
+                  </h3>
+                  <p className="text-xs text-[#A1A1AA] mt-0.5">
+                    {sesion?.usuarios_configurados
+                      ? "Control de acceso activo."
+                      : "Sin usuarios registrados aún. Crea el primer usuario ADMIN para activar bloqueo por contraseña."}
+                  </p>
+                </div>
               </div>
 
               {esAdmin && (
                 <form
                   onSubmit={(e) => void handleCrearUsuario(e)}
-                  className="space-y-3 border-t border-zinc-800 pt-3"
+                  className="space-y-3 border-t border-white/10 pt-3.5"
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
@@ -237,7 +267,7 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       placeholder="Usuario (ej. admin, rh1)"
-                      className={inputClass("font-mono text-xs")}
+                      className={inputClass("w-full font-mono text-xs")}
                     />
                     <input
                       type="text"
@@ -245,7 +275,7 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
                       value={nombre}
                       onChange={(e) => setNombre(e.target.value)}
                       placeholder="Nombre completo"
-                      className={inputClass()}
+                      className={inputClass("w-full")}
                     />
                     <select
                       value={sesion?.usuarios_configurados ? rol : "ADMIN"}
@@ -264,35 +294,46 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Contraseña (mín. 6 caracteres)"
-                      className={inputClass()}
+                      className={inputClass("w-full")}
                     />
                   </div>
                   <button type="submit" disabled={busy} className={btnClass("primary")}>
-                    {sesion?.usuarios_configurados
-                      ? "+ Crear Usuario Local"
-                      : "Activar Primer ADMIN"}
+                    <UserPlus className="w-4 h-4" />
+                    {sesion?.usuarios_configurados ? "Crear Usuario Local" : "Activar Primer ADMIN"}
                   </button>
                 </form>
               )}
 
               {usuarios.length > 0 && (
-                <div className="overflow-x-auto rounded border border-zinc-800">
+                <div className="overflow-x-auto rounded-lg border border-white/10">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                    <thead className="bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
                       <tr>
-                        <th className="px-3 py-2">Usuario</th>
-                        <th className="px-3 py-2">Nombre</th>
-                        <th className="px-3 py-2">Rol</th>
-                        <th className="px-3 py-2 text-right">Estado</th>
+                        <th className="px-3.5 py-2.5">Usuario</th>
+                        <th className="px-3.5 py-2.5">Nombre</th>
+                        <th className="px-3.5 py-2.5">Rol</th>
+                        <th className="px-3.5 py-2.5 text-right">Estado</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800/70">
+                    <tbody className="divide-y divide-white/5">
                       {usuarios.map((u) => (
-                        <tr key={u.id}>
-                          <td className="px-3 py-2 font-mono text-emerald-300">{u.username}</td>
-                          <td className="px-3 py-2 text-zinc-100">{u.nombre_completo}</td>
-                          <td className="px-3 py-2 font-mono text-zinc-300">{u.rol}</td>
-                          <td className="px-3 py-2 text-right">
+                        <tr key={u.id} className="hover:bg-[#18181B]/60">
+                          <td className="px-3.5 py-2.5 font-mono text-indigo-400">{u.username}</td>
+                          <td className="px-3.5 py-2.5 text-[#FAFAFA]">{u.nombre_completo}</td>
+                          <td className="px-3.5 py-2.5">
+                            <StatusBadge
+                              tone={
+                                u.rol === "ADMIN"
+                                  ? "emerald"
+                                  : u.rol === "NOMINA"
+                                  ? "indigo"
+                                  : "amber"
+                              }
+                            >
+                              {u.rol}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right">
                             <button
                               type="button"
                               onClick={() => setToggleTarget(u)}
@@ -309,14 +350,19 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
               )}
             </section>
 
-            <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-4 h-fit">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-100">
-                  Respaldo Cifrado Local (AES-256-GCM)
-                </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Protege toda la base SQLite con cifrado autenticado para resguardo externo.
-                </p>
+            <section className={`${cardClass("p-4")} lg:col-span-5 space-y-4`}>
+              <div className="flex items-start gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-emerald-400 shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                    Respaldo Cifrado Local (AES-256-GCM)
+                  </h3>
+                  <p className="text-xs text-[#A1A1AA] mt-0.5">
+                    Protege toda la base SQLite con cifrado autenticado para resguardo externo.
+                  </p>
+                </div>
               </div>
 
               <form onSubmit={(e) => void handleExportarCifrado(e)} className="space-y-3">
@@ -327,23 +373,24 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
                   value={passCifrado}
                   onChange={(e) => setPassCifrado(e.target.value)}
                   placeholder="Clave de cifrado (mín. 8 caracteres)"
-                  className={inputClass()}
+                  className={inputClass("w-full")}
                 />
                 <button
                   type="submit"
                   disabled={busy || !esAdmin}
                   className={`${btnClass("secondary")} w-full`}
                 >
+                  <Lock className="w-4 h-4" />
                   Exportar Respaldo Cifrado (.rhbak)
                 </button>
               </form>
 
               {(respaldoInfo || bakHistory.length > 0) && (
-                <div className="rounded border border-zinc-800 bg-zinc-950 p-3 text-xs space-y-2.5">
+                <div className="rounded-lg border border-white/10 bg-[#18181B] p-3.5 text-xs space-y-3">
                   {respaldoInfo && (
-                    <div className="text-zinc-400">
+                    <div className="text-[#A1A1AA] tabular-nums">
                       Último exportado:{" "}
-                      <span className="font-mono text-zinc-200">
+                      <span className="font-mono text-[#FAFAFA]">
                         {respaldoInfo.bytes_totales}
                       </span>{" "}
                       bytes
@@ -351,8 +398,8 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
                   )}
 
                   {bakHistory.length > 0 && (
-                    <div>
-                      <label className="block text-[11px] text-zinc-400 mb-1">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] text-[#A1A1AA]">
                         Seleccionar respaldo .rhbak reciente a verificar
                       </label>
                       <select
@@ -375,9 +422,12 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
                     onClick={() => void handleVerificarCifrado()}
                     className={`${btnClass("primary", "sm")} w-full`}
                   >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
                     Verificar Descifrado e Integridad
                   </button>
-                  {verificacionMsg && <p className="text-emerald-300">{verificacionMsg}</p>}
+                  {verificacionMsg && (
+                    <p className="text-emerald-300 text-xs">{verificacionMsg}</p>
+                  )}
                 </div>
               )}
             </section>
