@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/nucleo";
+import { AuditorExcelView } from "./components/AuditorExcelView";
 import { EmpleadosView } from "./components/EmpleadosView";
 import { IncidenciasView } from "./components/IncidenciasView";
+import { PrenominaView } from "./components/PrenominaView";
 import { PrestamosView } from "./components/PrestamosView";
 import { SistemaView } from "./components/SistemaView";
 import { SucursalesView } from "./components/SucursalesView";
 import type { Sucursal, SystemHealth } from "./types/nucleo";
 
-type ModuloActivo = "EMPLEADOS" | "SUCURSALES" | "INCIDENCIAS" | "PRESTAMOS" | "SISTEMA";
+type ModuloActivo =
+  | "EMPLEADOS"
+  | "SUCURSALES"
+  | "INCIDENCIAS"
+  | "PRESTAMOS"
+  | "PRENOMINA"
+  | "AUDITOR"
+  | "SISTEMA";
 
 export function App() {
   const [modulo, setModulo] = useState<ModuloActivo>("EMPLEADOS");
@@ -43,6 +52,12 @@ export function App() {
         e.preventDefault();
         setModulo("PRESTAMOS");
       } else if (e.altKey && e.key === "5") {
+        e.preventDefault();
+        setModulo("PRENOMINA");
+      } else if (e.altKey && e.key === "6") {
+        e.preventDefault();
+        setModulo("AUDITOR");
+      } else if (e.altKey && e.key === "7") {
         e.preventDefault();
         setModulo("SISTEMA");
       }
@@ -100,10 +115,22 @@ export function App() {
                 shortcut="Alt+4"
               />
               <NavTab
+                active={modulo === "PRENOMINA"}
+                onClick={() => setModulo("PRENOMINA")}
+                label="Pre-nómina"
+                shortcut="Alt+5"
+              />
+              <NavTab
+                active={modulo === "AUDITOR"}
+                onClick={() => setModulo("AUDITOR")}
+                label="Auditor Excel"
+                shortcut="Alt+6"
+              />
+              <NavTab
                 active={modulo === "SISTEMA"}
                 onClick={() => setModulo("SISTEMA")}
                 label="SQLite"
-                shortcut="Alt+5"
+                shortcut="Alt+7"
               />
             </nav>
           </div>
@@ -125,6 +152,8 @@ export function App() {
         )}
         {modulo === "INCIDENCIAS" && <IncidenciasView sucursales={sucursales} />}
         {modulo === "PRESTAMOS" && <PrestamosView />}
+        {modulo === "PRENOMINA" && <PrenominaView sucursales={sucursales} />}
+        {modulo === "AUDITOR" && <AuditorExcelView />}
         {modulo === "SISTEMA" && <SistemaView />}
       </main>
     </div>

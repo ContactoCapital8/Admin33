@@ -1,6 +1,8 @@
 pub mod audit;
+pub mod conciliacion;
 pub mod empleados;
 pub mod incidencias;
+pub mod nomina;
 pub mod periodos;
 pub mod prestamos;
 pub mod recurrentes;
@@ -740,6 +742,384 @@ mod tests {
             let edo_final = obtener_estado_cuenta_prestamo(conn, prestamo.id)?;
             assert_eq!(edo_final.abonos[0].saldo_nuevo_centavos, 0);
             assert_eq!(edo_final.abonos[1].saldo_nuevo_centavos, 40_000);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn motor_prenomina_calcula_efectivo_tarjeta_mixto_faltas_prestamos_y_cierra() {
+        use crate::domain::incidencias::{crear_incidencia, CrearIncidenciaInput};
+        use crate::domain::nomina::{
+            calcular_prenomina_periodo, cerrar_periodo, obtener_recibo_con_partidas,
+            separar_esquema_pago,
+        };
+        use crate::domain::periodos::{crear_periodo, CrearPeriodoInput};
+        use crate::domain::prestamos::{
+            crear_prestamo, obtener_estado_cuenta_prestamo, CrearPrestamoInput,
+        };
+
+        // Pruebas directas de separación por esquema.
+        assert_eq!(separar_esquema_pago(380_000, "EFECTIVO", 0).unwrap(), (0, 380_000));
+        assert_eq!(separar_esquema_pago(380_000, "TARJETA", 0).unwrap(), (380_000, 0));
+        assert_eq!(separar_esquema_pago(380_000, "MIXTO", 200_000).unwrap(), (200_000, 180_000));
+        assert_eq!(separar_esquema_pago(150_000, "MIXTO", 200_000).unwrap(), (150_000, 0));
+        assert_eq!(separar_esquema_pago(-5_000, "MIXTO", 200_000).unwrap(), (0, 0));
+
+        let tmp = TempDir::new().unwrap();
+        let (db, _) = DbManager::initialize_at(tmp.path()).unwrap();
+
+        db.with_conn(|conn| {
+            let suc = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "S01".into(),
+                    nombre: "Matriz".into(),
+                    direccion: "".into(),
+                },
+            )?;
+
+            // Empleado 1: MIXTO ($2,000 tarjeta), sueldo $4,500 ($300/día), 1 falta, 1 préstamo ($400/periodo).
+            let emp1 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "EMP-01".into(),
+                    nombre_completo: "Ana Mixta".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc.id,
+                    puesto: "Cajera".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "MIXTO".into(),
+                    monto_tarjeta_fijo_centavos: 200_000,
+                    banco: "BBVA".into(),
+                    clabe_o_cuenta: "111".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 450_000,
+                    sueldo_diario_centavos: Some(30_000),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+
+            // Empleado 2: EFECTIVO, sueldo $4,500 ($300/día), 2 horas extra ($150) + bono $500.
+            let emp2 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "EMP-02".into(),
+                    nombre_completo: "Beto Efectivo".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc.id,
+                    puesto: "Almacén".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 450_000,
+                    sueldo_diario_centavos: Some(30_000),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+
+            let per = crear_periodo(
+                conn,
+                CrearPeriodoInput {
+                    codigo: "2026-Q05".into(),
+                    nombre: "1ra Quincena Mar".into(),
+                    tipo_periodo: "QUINCENAL".into(),
+                    fecha_inicio: "2026-03-01".into(),
+                    fecha_fin: "2026-03-15".into(),
+                    fecha_pago: "2026-03-15".into(),
+                    dias_periodo: 15,
+                },
+            )?;
+
+            let pr = crear_prestamo(
+                conn,
+                CrearPrestamoInput {
+                    empleado_id: emp1.empleado.id,
+                    folio: Some("PR-100".into()),
+                    tipo: "PRESTAMO".into(),
+                    monto_total_centavos: 100_000,
+                    abono_periodico_centavos: 40_000,
+                    fecha_otorgamiento: "2026-02-20".into(),
+                    notas: "".into(),
+                },
+            )?;
+
+            crear_incidencia(
+                conn,
+                CrearIncidenciaInput {
+                    empleado_id: emp1.empleado.id,
+                    periodo_id: per.id,
+                    tipo: "FALTA".into(),
+                    fecha: "2026-03-04".into(),
+                    cantidad_centesimas: 100,
+                    monto_centavos: 0,
+                    descripcion: "Falta".into(),
+                },
+            )?;
+            crear_incidencia(
+                conn,
+                CrearIncidenciaInput {
+                    empleado_id: emp2.empleado.id,
+                    periodo_id: per.id,
+                    tipo: "HORA_EXTRA".into(),
+                    fecha: "2026-03-05".into(),
+                    cantidad_centesimas: 200, // 2.00 horas dobles -> (30_000 * 200) / 400 = 15_000 ($150)
+                    monto_centavos: 0,
+                    descripcion: "Inventario".into(),
+                },
+            )?;
+            crear_incidencia(
+                conn,
+                CrearIncidenciaInput {
+                    empleado_id: emp2.empleado.id,
+                    periodo_id: per.id,
+                    tipo: "BONO".into(),
+                    fecha: "2026-03-06".into(),
+                    cantidad_centesimas: 0,
+                    monto_centavos: 50_000,
+                    descripcion: "Meta".into(),
+                },
+            )?;
+
+            // Primer cálculo y recálculo en BORRADOR no deben descontar aún el saldo del préstamo.
+            let _ = calcular_prenomina_periodo(conn, per.id)?;
+            let res_borrador = calcular_prenomina_periodo(conn, per.id)?;
+            assert_eq!(res_borrador.total_recibos, 2);
+
+            let r1 = res_borrador
+                .recibos
+                .iter()
+                .find(|r| r.empleado_id == emp1.empleado.id)
+                .unwrap();
+            assert_eq!(r1.total_percepciones_centavos, 450_000);
+            assert_eq!(r1.total_deducciones_centavos, 70_000); // 30_000 falta + 40_000 préstamo
+            assert_eq!(r1.neto_centavos, 380_000);
+            assert_eq!(r1.pago_tarjeta_centavos, 200_000);
+            assert_eq!(r1.pago_efectivo_centavos, 180_000);
+
+            let r2 = res_borrador
+                .recibos
+                .iter()
+                .find(|r| r.empleado_id == emp2.empleado.id)
+                .unwrap();
+            assert_eq!(r2.total_percepciones_centavos, 515_000);
+            assert_eq!(r2.total_deducciones_centavos, 0);
+            assert_eq!(r2.neto_centavos, 515_000);
+            assert_eq!(r2.pago_tarjeta_centavos, 0);
+            assert_eq!(r2.pago_efectivo_centavos, 515_000);
+
+            // En BORRADOR el saldo pendiente sigue intacto en 100_000.
+            let edo_antes = obtener_estado_cuenta_prestamo(conn, pr.id)?;
+            assert_eq!(edo_antes.prestamo.saldo_pendiente_centavos, 100_000);
+
+            // Cerrar periodo aplica el abono definitivo y congela los recibos.
+            let res_cerrado = cerrar_periodo(conn, per.id, "Cierre quincena")?;
+            assert_eq!(res_cerrado.estado_periodo, "CERRADO");
+            assert!(res_cerrado.recibos.iter().all(|r| r.congelado));
+
+            let edo_despues = obtener_estado_cuenta_prestamo(conn, pr.id)?;
+            assert_eq!(edo_despues.prestamo.saldo_pendiente_centavos, 60_000);
+            assert_eq!(edo_despues.abonos.len(), 1);
+            assert_eq!(edo_despues.abonos[0].origen, "NOMINA_AUTOMATICO");
+
+            let r1_det = obtener_recibo_con_partidas(conn, r1.id)?;
+            assert!(r1_det
+                .partidas
+                .iter()
+                .any(|p| p.categoria == "PRESTAMO_ABONO" && p.prestamo_abono_id.is_some()));
+
+            // Periodo cerrado no puede recalcularse ni volver a cerrarse.
+            assert!(calcular_prenomina_periodo(conn, per.id).is_err());
+            assert!(cerrar_periodo(conn, per.id, "Doble cierre").is_err());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn alertas_matematicas_y_auditor_excel_contadora() {
+        use crate::domain::conciliacion::{auditar_excel_bytes, auditar_excel_texto};
+        use crate::domain::incidencias::{crear_incidencia, CrearIncidenciaInput};
+        use crate::domain::nomina::{calcular_prenomina_periodo, cerrar_periodo, resolver_alerta};
+        use crate::domain::periodos::{crear_periodo, CrearPeriodoInput};
+        use crate::domain::prestamos::{crear_prestamo, CrearPrestamoInput};
+
+        let tmp = TempDir::new().unwrap();
+        let (db, _) = DbManager::initialize_at(tmp.path()).unwrap();
+
+        db.with_conn(|conn| {
+            let suc = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "S01".into(),
+                    nombre: "Matriz".into(),
+                    direccion: "".into(),
+                },
+            )?;
+            let emp1 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-10".into(),
+                    nombre_completo: "Rosa Díaz".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc.id,
+                    puesto: "Ventas".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "TARJETA".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    banco: "BBVA".into(),
+                    clabe_o_cuenta: "123".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 300_000,
+                    sueldo_diario_centavos: Some(20_000),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+            let emp2 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-20".into(),
+                    nombre_completo: "Hugo Luna".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc.id,
+                    puesto: "Soporte".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 300_000,
+                    sueldo_diario_centavos: Some(20_000),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+
+            // Periodo 1 cerrado para probar alerta de variación > 20%.
+            let per1 = crear_periodo(
+                conn,
+                CrearPeriodoInput {
+                    codigo: "2026-Q01".into(),
+                    nombre: "1Q Ene".into(),
+                    tipo_periodo: "QUINCENAL".into(),
+                    fecha_inicio: "2026-01-01".into(),
+                    fecha_fin: "2026-01-15".into(),
+                    fecha_pago: "2026-01-15".into(),
+                    dias_periodo: 15,
+                },
+            )?;
+            let _ = calcular_prenomina_periodo(conn, per1.id)?;
+            let _ = cerrar_periodo(conn, per1.id, "Cierre base")?;
+
+            // Periodo 2: emp1 tiene 15 faltas + descuento (CERO_ASISTENCIAS + DESCUENTO_EXCEDE_SALARIO + NETO_NEGATIVO + VARIACION_MAYOR_20)
+            // emp2 tiene préstamo de $500 pero contadora lo omite y además aparece doble en Excel.
+            let per2 = crear_periodo(
+                conn,
+                CrearPeriodoInput {
+                    codigo: "2026-Q02".into(),
+                    nombre: "2Q Ene".into(),
+                    tipo_periodo: "QUINCENAL".into(),
+                    fecha_inicio: "2026-01-16".into(),
+                    fecha_fin: "2026-01-31".into(),
+                    fecha_pago: "2026-01-31".into(),
+                    dias_periodo: 15,
+                },
+            )?;
+
+            crear_prestamo(
+                conn,
+                CrearPrestamoInput {
+                    empleado_id: emp2.empleado.id,
+                    folio: Some("PR-200".into()),
+                    tipo: "PRESTAMO".into(),
+                    monto_total_centavos: 150_000,
+                    abono_periodico_centavos: 50_000,
+                    fecha_otorgamiento: "2026-01-16".into(),
+                    notas: "".into(),
+                },
+            )?;
+
+            crear_incidencia(
+                conn,
+                CrearIncidenciaInput {
+                    empleado_id: emp1.empleado.id,
+                    periodo_id: per2.id,
+                    tipo: "FALTA".into(),
+                    fecha: "2026-01-20".into(),
+                    cantidad_centesimas: 1500, // 15 días
+                    monto_centavos: 0,
+                    descripcion: "Ausencia total".into(),
+                },
+            )?;
+            crear_incidencia(
+                conn,
+                CrearIncidenciaInput {
+                    empleado_id: emp1.empleado.id,
+                    periodo_id: per2.id,
+                    tipo: "DESCUENTO".into(),
+                    fecha: "2026-01-21".into(),
+                    cantidad_centesimas: 0,
+                    monto_centavos: 20_000,
+                    descripcion: "Daño equipo".into(),
+                },
+            )?;
+
+            let res2 = calcular_prenomina_periodo(conn, per2.id)?;
+            assert!(res2.alertas.iter().any(|a| a.codigo == "CERO_ASISTENCIAS"));
+            assert!(res2.alertas.iter().any(|a| a.codigo == "DESCUENTO_EXCEDE_SALARIO"));
+            assert!(res2.alertas.iter().any(|a| a.codigo == "NETO_NEGATIVO"));
+            assert!(res2.alertas.iter().any(|a| a.codigo == "VARIACION_MAYOR_20"));
+            assert!(res2.alertas_criticas_pendientes > 0);
+
+            // Cierre bloqueado mientras haya alertas críticas pendientes.
+            assert!(cerrar_periodo(conn, per2.id, "Intentar cierre").is_err());
+
+            // Resolver alertas críticas permite verificar el flujo.
+            for al in res2.alertas.iter().filter(|a| a.severidad == "CRITICA") {
+                resolver_alerta(conn, al.id, "Validado por RH")?;
+            }
+
+            // Auditor de Excel de Contadora (Ctrl+V) detecta pago doble, cambio de sueldo y omisión de préstamo.
+            // Sistema para E-20: sueldo 300_000, préstamo 50_000, neto 250_000.
+            // Excel contadora:
+            //   - E-20 aparece 2 veces (PAGO_DOBLE)
+            //   - Sueldo $3,500 (CAMBIO_SUELDO_NO_AUTORIZADO)
+            //   - Préstamo $0 (OMISION_PRESTAMO)
+            //   - Neto $3,500 (DIFERENCIA_NETO)
+            //   - E-999 (EMPLEADO_NO_ENCONTRADO)
+            //   - E-10 omitido del Excel (FALTANTE_EN_EXCEL)
+            let excel_contadora = "NUMERO\tNOMBRE\tSUELDO\tPRESTAMO\tNETO\n\
+                                   E-20\tHugo Luna\t3500.00\t0\t3500.00\n\
+                                   E-20\tHugo Luna\t3500.00\t0\t3500.00\n\
+                                   E-999\tFantasma\t2000.00\t0\t2000.00";
+
+            let conc = auditar_excel_texto(conn, per2.id, "contadora_q02.tsv", excel_contadora)?;
+            let tipos: Vec<&str> = conc
+                .hallazgos
+                .iter()
+                .map(|h| h.tipo_hallazgo.as_str())
+                .collect();
+
+            assert!(tipos.contains(&"PAGO_DOBLE"));
+            assert!(tipos.contains(&"CAMBIO_SUELDO_NO_AUTORIZADO"));
+            assert!(tipos.contains(&"OMISION_PRESTAMO"));
+            assert!(tipos.contains(&"DIFERENCIA_NETO"));
+            assert!(tipos.contains(&"EMPLEADO_NO_ENCONTRADO"));
+            assert!(tipos.contains(&"FALTANTE_EN_EXCEL"));
+
+            // Archivo binario corrupto debe devolver error de validación limpio.
+            assert!(auditar_excel_bytes(conn, per2.id, "malo.xlsx", b"no-es-xlsx").is_err());
             Ok(())
         })
         .unwrap();

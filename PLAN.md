@@ -57,12 +57,18 @@
 ---
 
 ## Etapa 3 — Motor de Pre-nómina y Auditor de Contadora
-- [ ] Pruebas unitarias exhaustivas en `cargo test` en centavos exactos (efectivo, tarjeta, mixto, faltas, abonos, cero pagos dobles, alertas)
-- [ ] Motor determinista de cálculo de pre-nómina y transición `BORRADOR` -> `CERRADO`
-- [ ] Sistema de alertas matemáticas (cero asistencias, variación > 20%, descuentos > salario)
-- [ ] Módulo Comparador de Excel de Contadora (`calamine` + `Ctrl+V`)
-- [ ] Interfaz React de pre-nómina, alertas y auditor de contadora
-- [ ] `cargo check`, `cargo test` y `git commit` de Etapa 3
+- [x] Pruebas unitarias exhaustivas en `cargo test` en centavos exactos (efectivo, tarjeta, mixto, faltas, horas extra, abonos de préstamo, alertas y auditor Excel; 15/15 aprobadas)
+- [x] Motor determinista de cálculo de pre-nómina y transición atómica `BORRADOR` -> `CERRADO` con congelamiento de recibos y aplicación definitiva de abonos
+- [x] Sistema de alertas matemáticas (`CERO_ASISTENCIAS`, `VARIACION_MAYOR_20`, `DESCUENTO_EXCEDE_SALARIO`, `NETO_NEGATIVO`, `SALARIO_FALTANTE`) con resolución auditada
+- [x] Módulo Comparador de Excel de Contadora (`calamine v0.39` para `.xlsx`/`.xls` + `Ctrl+V`) detectando `PAGO_DOBLE`, `CAMBIO_SUELDO_NO_AUTORIZADO`, `OMISION_PRESTAMO`, `DIFERENCIA_NETO`, `EMPLEADO_NO_ENCONTRADO` y `FALTANTE_EN_EXCEL`
+- [x] Interfaz React de pre-nómina, alertas y auditor de contadora (`PrenominaView` y `AuditorExcelView`)
+- [x] `cargo check`, `cargo test`, `npm run build` y `git commit` de Etapa 3
+
+### Decisiones técnicas (Etapa 3)
+- **Abonos de préstamo en BORRADOR vs CERRADO:** Durante `BORRADOR`, los abonos automáticos se proyectan en las partidas del recibo sin descontar el saldo del préstamo; al ejecutar `cerrar_periodo` en [nomina.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/nomina.rs), se insertan los movimientos en `prestamo_abonos`, se actualiza `prestamos.saldo_pendiente_centavos` y se congelan todos los recibos (`congelado = 1`) antes de cerrar el periodo.
+- **Horas extra y faltas sin flotantes:** Las horas extra sin monto explícito se calculan al doble LFT (`(sueldo_diario_centavos * cantidad_centesimas) / 400`) y las faltas como `(sueldo_diario_centavos * cantidad_centesimas) / 100` usando `rust_decimal::Decimal` redondeado a centavos enteros.
+- **Lectura segura de Excel con `calamine v0.39`:** Se actualizó `calamine` a `0.39` para compatibilidad con `zip`; en [conciliacion.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/conciliacion.rs) los archivos `.xlsx`/`.xls` se leen desde memoria (`Cursor`) sin plugins externos y toda celda numérica se normaliza de inmediato a centavos enteros.
+- **Siguiente paso:** Esperar confirmación explícita del usuario para iniciar la **Etapa 4 — Revisión e Impresión de Recibos en Lote**.
 
 ---
 

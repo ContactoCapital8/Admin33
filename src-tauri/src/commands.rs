@@ -1,6 +1,12 @@
 use tauri::State;
 
 use crate::db::DbManager;
+use crate::domain::conciliacion::{
+    auditar_excel_bytes as domain_auditar_excel_bytes,
+    auditar_excel_texto as domain_auditar_excel_texto,
+    listar_conciliaciones_periodo as domain_listar_conciliaciones_periodo,
+    obtener_conciliacion as domain_obtener_conciliacion, ConciliacionResultado, ConciliacionResumen,
+};
 use crate::domain::empleados::{
     actualizar_empleado as domain_actualizar_empleado, crear_empleado as domain_crear_empleado,
     dar_baja_empleado as domain_dar_baja_empleado, listar_empleados as domain_listar_empleados,
@@ -13,6 +19,13 @@ use crate::domain::incidencias::{
     listar_incidencias_periodo as domain_listar_incidencias_periodo,
     previsualizar_pegado_incidencias as domain_previsualizar_pegado_incidencias,
     CrearIncidenciaInput, IncidenciaDetalle, PegadoPreview,
+};
+use crate::domain::nomina::{
+    calcular_prenomina_periodo as domain_calcular_prenomina_periodo,
+    cerrar_periodo as domain_cerrar_periodo,
+    obtener_recibo_con_partidas as domain_obtener_recibo_con_partidas,
+    obtener_resumen_nomina_periodo as domain_obtener_resumen_nomina_periodo,
+    resolver_alerta as domain_resolver_alerta, ReciboConPartidas, ResumenNominaPeriodo,
 };
 use crate::domain::periodos::{
     crear_periodo as domain_crear_periodo, listar_periodos as domain_listar_periodos,
@@ -229,4 +242,78 @@ pub fn obtener_estado_cuenta_prestamo(
     prestamo_id: i64,
 ) -> AppResult<EstadoCuentaPrestamo> {
     db.with_conn(|conn| domain_obtener_estado_cuenta_prestamo(conn, prestamo_id))
+}
+
+#[tauri::command]
+pub fn calcular_prenomina_periodo(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+) -> AppResult<ResumenNominaPeriodo> {
+    db.with_conn(|conn| domain_calcular_prenomina_periodo(conn, periodo_id))
+}
+
+#[tauri::command]
+pub fn obtener_resumen_nomina_periodo(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+) -> AppResult<ResumenNominaPeriodo> {
+    db.with_conn(|conn| domain_obtener_resumen_nomina_periodo(conn, periodo_id))
+}
+
+#[tauri::command]
+pub fn obtener_recibo_con_partidas(
+    db: State<'_, DbManager>,
+    recibo_id: i64,
+) -> AppResult<ReciboConPartidas> {
+    db.with_conn(|conn| domain_obtener_recibo_con_partidas(conn, recibo_id))
+}
+
+#[tauri::command]
+pub fn resolver_alerta(db: State<'_, DbManager>, alerta_id: i64, nota: String) -> AppResult<()> {
+    db.with_conn(|conn| domain_resolver_alerta(conn, alerta_id, &nota))
+}
+
+#[tauri::command]
+pub fn cerrar_periodo(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+    motivo_cierre: String,
+) -> AppResult<ResumenNominaPeriodo> {
+    db.with_conn(|conn| domain_cerrar_periodo(conn, periodo_id, &motivo_cierre))
+}
+
+#[tauri::command]
+pub fn auditar_excel_texto(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+    nombre_origen: String,
+    texto_tabla: String,
+) -> AppResult<ConciliacionResultado> {
+    db.with_conn(|conn| domain_auditar_excel_texto(conn, periodo_id, &nombre_origen, &texto_tabla))
+}
+
+#[tauri::command]
+pub fn auditar_excel_bytes(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+    nombre_archivo: String,
+    bytes: Vec<u8>,
+) -> AppResult<ConciliacionResultado> {
+    db.with_conn(|conn| domain_auditar_excel_bytes(conn, periodo_id, &nombre_archivo, &bytes))
+}
+
+#[tauri::command]
+pub fn listar_conciliaciones_periodo(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+) -> AppResult<Vec<ConciliacionResumen>> {
+    db.with_conn(|conn| domain_listar_conciliaciones_periodo(conn, periodo_id))
+}
+
+#[tauri::command]
+pub fn obtener_conciliacion(
+    db: State<'_, DbManager>,
+    conciliacion_id: i64,
+) -> AppResult<ConciliacionResultado> {
+    db.with_conn(|conn| domain_obtener_conciliacion(conn, conciliacion_id))
 }
