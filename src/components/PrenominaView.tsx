@@ -4,6 +4,16 @@ import { apiEtapa3 } from "../api/etapa3";
 import type { Periodo } from "../types/etapa2";
 import type { ReciboConPartidas, ResumenNominaPeriodo } from "../types/etapa3";
 import { formatCentavos, type Sucursal } from "../types/nucleo";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
+import {
+  badgeClass,
+  btnClass,
+  EmptyState,
+  inputClass,
+  LoadingBlock,
+  selectClass,
+} from "./ui/primitives";
+import { useToast } from "./ui/ToastContext";
 
 interface Props {
   sucursales: Sucursal[];
@@ -14,13 +24,17 @@ export function PrenominaView({ sucursales }: Props) {
   const [periodoId, setPeriodoId] = useState<number | null>(null);
   const [resumen, setResumen] = useState<ResumenNominaPeriodo | null>(null);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
+  const [busqueda, setBusqueda] = useState("");
   const [subTab, setSubTab] = useState<"RECIBOS" | "ALERTAS">("RECIBOS");
   const [reciboDetalle, setReciboDetalle] = useState<ReciboConPartidas | null>(null);
 
+  const [loading, setLoading] = useState(false);
   const [calculando, setCalculando] = useState(false);
   const [cerrando, setCerrando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [showCerrarDialog, setShowCerrarDialog] = useState(false);
+  const [resolverTargetId, setResolverTargetId] = useState<number | null>(null);
+
+  const { notifyError, notifySuccess } = useToast();
 
   const cargarPeriodos = useCallback(async () => {
     try {
@@ -31,24 +45,30 @@ export function PrenominaView({ sucursales }: Props) {
         return list[0]?.id ?? null;
       });
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     }
-  }, []);
+  }, [notifyError]);
 
-  const cargarResumen = useCallback(async (pid: number | null) => {
-    if (pid === null) {
-      setResumen(null);
-      setReciboDetalle(null);
-      return;
-    }
-    try {
-      const res = await apiEtapa3.obtenerResumenNominaPeriodo(pid);
-      setResumen(res);
-      setReciboDetalle(null);
-    } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
-    }
-  }, []);
+  const cargarResumen = useCallback(
+    async (pid: number | null) => {
+      if (pid === null) {
+        setResumen(null);
+        setReciboDetalle(null);
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await apiEtapa3.obtenerResumenNominaPeriodo(pid);
+        setResumen(res);
+        setReciboDetalle(null);
+      } catch (err) {
+        notifyError(err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [notifyError]
+  );
 
   useEffect(() => {
     void cargarPeriodos();
@@ -63,48 +83,48 @@ export function PrenominaView({ sucursales }: Props) {
 
   const recibosFiltrados = useMemo(() => {
     if (!resumen) return [];
-    if (filtroSucursal === "TODAS") return resumen.recibos;
-    return resumen.recibos.filter((r) => r.sucursal_id === filtroSucursal);
-  }, [resumen, filtroSucursal]);
+    const q = busqueda.trim().toLowerCase();
+    return resumen.recibos.filter((r) => {
+      if (filtroSucursal !== "TODAS" && r.sucursal_id !== filtroSucursal) return false;
+      if (
+        q &&
+        !r.nombre_completo.toLowerCase().includes(q) &&
+        !r.numero_empleado.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [resumen, filtroSucursal, busqueda]);
 
   const handleCalcular = async () => {
     if (periodoId === null) return;
     setCalculando(true);
-    setError(null);
-    setFeedback(null);
     try {
       const res = await apiEtapa3.calcularPrenominaPeriodo(periodoId);
       setResumen(res);
       setReciboDetalle(null);
-      setFeedback(
+      notifySuccess(
         `Pre-nómina calculada: ${res.total_recibos} recibo(s), neto total ${formatCentavos(res.total_neto_centavos)}.`
       );
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setCalculando(false);
     }
   };
 
-  const handleCerrarPeriodo = async () => {
+  const ejecutarCierre = async (motivo: string) => {
     if (periodoId === null || !periodoActual) return;
-    const confirmar = window.confirm(
-      `¿Cerrar definitivamente el periodo ${periodoActual.codigo}?\n\nEsto aplicará los abonos de préstamos, congelará todos los recibos y bloqueará cambios futuros.`
-    );
-    if (!confirmar) return;
-    const motivo = window.prompt("Motivo / nota de cierre:", "Cierre oficial de nómina");
-    if (motivo === null) return;
-
     setCerrando(true);
-    setError(null);
-    setFeedback(null);
     try {
       const res = await apiEtapa3.cerrarPeriodo(periodoId, motivo);
       setResumen(res);
+      setShowCerrarDialog(false);
       await cargarPeriodos();
-      setFeedback(`Periodo ${periodoActual.codigo} CERRADO y congelado exitosamente.`);
+      notifySuccess(`Periodo ${periodoActual.codigo} CERRADO y congelado exitosamente.`);
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setCerrando(false);
     }
@@ -115,32 +135,34 @@ export function PrenominaView({ sucursales }: Props) {
       const det = await apiEtapa3.obtenerReciboConPartidas(reciboId);
       setReciboDetalle(det);
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     }
   };
 
-  const handleResolverAlerta = async (alertaId: number) => {
-    const nota = window.prompt("Nota de resolución / validación obligatoria:", "Verificado por RH");
-    if (!nota || !nota.trim()) return;
-    setError(null);
+  const ejecutarResolverAlerta = async (alertaId: number, nota: string) => {
+    setCerrando(true);
     try {
       await apiEtapa3.resolverAlerta(alertaId, nota);
+      setResolverTargetId(null);
       await cargarResumen(periodoId);
-      setFeedback("Alerta marcada como resuelta en bitácora.");
+      notifySuccess("Alerta marcada como resuelta en bitácora.");
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
+    } finally {
+      setCerrando(false);
     }
   };
+
+  const criticasPendientes = resumen?.alertas_criticas_pendientes ?? 0;
 
   return (
     <div className="space-y-4">
-      {/* Barra de control */}
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={periodoId ?? ""}
             onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
-            className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+            className={selectClass("font-mono text-xs")}
           >
             {periodos.length === 0 ? (
               <option value="">Sin periodos creados (crea uno en Incidencias)</option>
@@ -158,7 +180,7 @@ export function PrenominaView({ sucursales }: Props) {
             onChange={(e) =>
               setFiltroSucursal(e.target.value === "TODAS" ? "TODAS" : Number(e.target.value))
             }
-            className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+            className={selectClass("text-xs")}
           >
             <option value="TODAS">Todas las sucursales</option>
             {sucursales.map((s) => (
@@ -167,6 +189,14 @@ export function PrenominaView({ sucursales }: Props) {
               </option>
             ))}
           </select>
+
+          <input
+            type="text"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Filtrar recibos..."
+            className={inputClass("w-44 text-xs")}
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -176,45 +206,67 @@ export function PrenominaView({ sucursales }: Props) {
                 type="button"
                 disabled={calculando}
                 onClick={() => void handleCalcular()}
-                className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold disabled:opacity-50"
+                className={btnClass("primary")}
               >
                 {calculando ? "Calculando..." : "Calcular / Recalcular Pre-nómina"}
               </button>
               <button
                 type="button"
-                disabled={cerrando || !resumen || resumen.total_recibos === 0}
-                onClick={() => void handleCerrarPeriodo()}
-                className="px-4 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold disabled:opacity-40"
+                disabled={
+                  cerrando || !resumen || resumen.total_recibos === 0 || criticasPendientes > 0
+                }
+                onClick={() => setShowCerrarDialog(true)}
+                title={
+                  criticasPendientes > 0
+                    ? "Resuelve las alertas críticas antes de cerrar"
+                    : "Cerrar y congelar periodo"
+                }
+                className={btnClass("warning")}
               >
-                {cerrando ? "Cerrando..." : "Cerrar Periodo (Congelar)"}
+                Cerrar Periodo (Congelar)
               </button>
             </>
           )}
-          {esCerrado && (
-            <span className="px-3 py-1 rounded bg-zinc-800 border border-zinc-700 text-xs font-mono text-amber-300">
-              PERIODO CERRADO · INMUTABLE
-            </span>
-          )}
+          {esCerrado && <span className={badgeClass("amber")}>PERIODO CERRADO · INMUTABLE</span>}
         </div>
       </div>
 
-      {error && (
-        <div className="rounded border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
-          {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded border border-emerald-500/40 bg-emerald-950/40 p-3 text-xs text-emerald-200">
-          {feedback}
+      {!esCerrado && criticasPendientes > 0 && (
+        <div className="rounded-lg border border-red-500/40 bg-red-950/30 p-3 flex flex-wrap items-center justify-between gap-3 text-xs text-red-200">
+          <span>
+            Hay <strong>{criticasPendientes}</strong> alerta(s) CRÍTICA(s) sin resolver. El cierre
+            del periodo está bloqueado hasta validar o corregir.
+          </span>
+          <button
+            type="button"
+            onClick={() => setSubTab("ALERTAS")}
+            className={btnClass("danger", "sm")}
+          >
+            Ir a resolver alertas
+          </button>
         </div>
       )}
 
-      {/* Totales del periodo */}
-      {resumen && (
+      {loading && !resumen ? (
+        <LoadingBlock text="Cargando pre-nómina del periodo..." />
+      ) : !resumen ? (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60">
+          <EmptyState
+            title="Sin periodo seleccionado"
+            description="Crea un periodo en el módulo Incidencias para calcular la pre-nómina."
+          />
+        </div>
+      ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            <TotalCard label="Percepciones" value={formatCentavos(resumen.total_percepciones_centavos)} />
-            <TotalCard label="Deducciones" value={formatCentavos(resumen.total_deducciones_centavos)} />
+            <TotalCard
+              label="Percepciones"
+              value={formatCentavos(resumen.total_percepciones_centavos)}
+            />
+            <TotalCard
+              label="Deducciones"
+              value={formatCentavos(resumen.total_deducciones_centavos)}
+            />
             <TotalCard
               label="Total Neto"
               value={formatCentavos(resumen.total_neto_centavos)}
@@ -235,27 +287,19 @@ export function PrenominaView({ sucursales }: Props) {
             <button
               type="button"
               onClick={() => setSubTab("RECIBOS")}
-              className={`px-3 py-1.5 rounded text-xs font-medium ${
-                subTab === "RECIBOS"
-                  ? "bg-emerald-600 text-zinc-950 font-semibold"
-                  : "bg-zinc-900 text-zinc-300 border border-zinc-800"
-              }`}
+              className={btnClass(subTab === "RECIBOS" ? "primary" : "secondary", "sm")}
             >
               Recibos Calculados ({recibosFiltrados.length})
             </button>
             <button
               type="button"
               onClick={() => setSubTab("ALERTAS")}
-              className={`px-3 py-1.5 rounded text-xs font-medium flex items-center gap-2 ${
-                subTab === "ALERTAS"
-                  ? "bg-amber-500 text-zinc-950 font-semibold"
-                  : "bg-zinc-900 text-zinc-300 border border-zinc-800"
-              }`}
+              className={btnClass(subTab === "ALERTAS" ? "warning" : "secondary", "sm")}
             >
               <span>Alertas Matemáticas ({resumen.alertas.length})</span>
-              {resumen.alertas_criticas_pendientes > 0 && (
+              {criticasPendientes > 0 && (
                 <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-mono">
-                  {resumen.alertas_criticas_pendientes} CRÍTICA(S)
+                  {criticasPendientes} CRÍTICA(S)
                 </span>
               )}
             </button>
@@ -264,28 +308,26 @@ export function PrenominaView({ sucursales }: Props) {
           {subTab === "RECIBOS" ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
-                      <tr>
-                        <th className="px-3 py-2">Empleado</th>
-                        <th className="px-3 py-2">Esquema</th>
-                        <th className="px-3 py-2 text-right">Percep.</th>
-                        <th className="px-3 py-2 text-right">Deduc.</th>
-                        <th className="px-3 py-2 text-right">Neto</th>
-                        <th className="px-3 py-2 text-right">Tarjeta / Efectivo</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-800/70">
-                      {recibosFiltrados.length === 0 ? (
+                <div className="overflow-x-auto max-h-[58vh] overflow-y-auto">
+                  {recibosFiltrados.length === 0 ? (
+                    <EmptyState
+                      title="Sin recibos calculados"
+                      description='Presiona "Calcular / Recalcular Pre-nómina" para generar los recibos del periodo.'
+                    />
+                  ) : (
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
                         <tr>
-                          <td colSpan={6} className="px-4 py-8 text-center text-zinc-500 text-sm">
-                            Presiona &quot;Calcular / Recalcular Pre-nómina&quot; para generar los
-                            recibos.
-                          </td>
+                          <th className="px-3 py-2">Empleado</th>
+                          <th className="px-3 py-2">Esquema</th>
+                          <th className="px-3 py-2 text-right">Percep.</th>
+                          <th className="px-3 py-2 text-right">Deduc.</th>
+                          <th className="px-3 py-2 text-right">Neto</th>
+                          <th className="px-3 py-2 text-right">Tarjeta / Efectivo</th>
                         </tr>
-                      ) : (
-                        recibosFiltrados.map((r) => (
+                      </thead>
+                      <tbody className="divide-y divide-zinc-800/70">
+                        {recibosFiltrados.map((r) => (
                           <tr
                             key={r.id}
                             onClick={() => void handleSelectRecibo(r.id)}
@@ -326,18 +368,19 @@ export function PrenominaView({ sucursales }: Props) {
                               {formatCentavos(r.pago_efectivo_centavos)}
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
 
               <div className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
                 {!reciboDetalle ? (
-                  <div className="py-12 text-center text-sm text-zinc-500">
-                    Haz clic en un recibo para inspeccionar su desglose matemático exacto.
-                  </div>
+                  <EmptyState
+                    title="Selecciona un recibo"
+                    description="Haz clic en una fila de la izquierda para inspeccionar su desglose matemático."
+                  />
                 ) : (
                   <div className="space-y-3">
                     <div className="border-b border-zinc-800 pb-3 flex justify-between items-start">
@@ -390,35 +433,28 @@ export function PrenominaView({ sucursales }: Props) {
             </div>
           ) : (
             <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
-                  <tr>
-                    <th className="px-3 py-2">Severidad</th>
-                    <th className="px-3 py-2">Código</th>
-                    <th className="px-3 py-2">Empleado</th>
-                    <th className="px-3 py-2">Detalle</th>
-                    <th className="px-3 py-2">Estado</th>
-                    <th className="px-3 py-2 text-right">Acción</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-800/70">
-                  {resumen.alertas.length === 0 ? (
+              {resumen.alertas.length === 0 ? (
+                <EmptyState
+                  title="Sin alertas matemáticas en este periodo"
+                  description="Todos los recibos cumplen las validaciones de asistencia, variación y descuentos."
+                />
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-zinc-500 text-sm">
-                        Sin alertas matemáticas en este periodo.
-                      </td>
+                      <th className="px-3 py-2">Severidad</th>
+                      <th className="px-3 py-2">Código</th>
+                      <th className="px-3 py-2">Empleado</th>
+                      <th className="px-3 py-2">Detalle</th>
+                      <th className="px-3 py-2">Estado</th>
+                      <th className="px-3 py-2 text-right">Acciones</th>
                     </tr>
-                  ) : (
-                    resumen.alertas.map((a) => (
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/70">
+                    {resumen.alertas.map((a) => (
                       <tr key={a.id}>
                         <td className="px-3 py-2 font-mono">
-                          <span
-                            className={`px-2 py-0.5 rounded border text-[10px] ${
-                              a.severidad === "CRITICA"
-                                ? "bg-red-500/20 text-red-300 border-red-500/40"
-                                : "bg-amber-500/20 text-amber-300 border-amber-500/40"
-                            }`}
-                          >
+                          <span className={badgeClass(a.severidad === "CRITICA" ? "red" : "amber")}>
                             {a.severidad}
                           </span>
                         </td>
@@ -435,26 +471,84 @@ export function PrenominaView({ sucursales }: Props) {
                             <span className="text-amber-300">PENDIENTE</span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="px-3 py-2 text-right space-x-1.5 whitespace-nowrap">
+                          {a.recibo_id !== null && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSubTab("RECIBOS");
+                                void handleSelectRecibo(a.recibo_id!);
+                              }}
+                              className={btnClass("ghost", "sm")}
+                            >
+                              Ver recibo
+                            </button>
+                          )}
                           {!a.resuelta && !esCerrado && (
                             <button
                               type="button"
-                              onClick={() => void handleResolverAlerta(a.id)}
-                              className="px-2.5 py-1 rounded border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                              onClick={() => setResolverTargetId(a.id)}
+                              className={btnClass("secondary", "sm")}
                             >
                               Resolver
                             </button>
                           )}
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={showCerrarDialog}
+        title={`Cerrar periodo ${periodoActual?.codigo ?? ""}`}
+        tone="warning"
+        requireMotivo
+        motivoLabel="Nota / motivo oficial de cierre"
+        initialMotivo="Cierre oficial de nómina"
+        confirmLabel="Cerrar y Congelar Definitivamente"
+        busy={cerrando}
+        description={
+          <div className="space-y-2">
+            <p>
+              Al cerrar se aplicarán los abonos de préstamos y se congelarán{" "}
+              <strong>{resumen?.total_recibos ?? 0} recibo(s)</strong> (acción irreversible).
+            </p>
+            {resumen && (
+              <div className="rounded border border-zinc-800 bg-zinc-950 p-2.5 font-mono text-[11px] space-y-1">
+                <div>Total Neto: {formatCentavos(resumen.total_neto_centavos)}</div>
+                <div>
+                  Tarjeta: {formatCentavos(resumen.total_tarjeta_centavos)} · Efectivo:{" "}
+                  {formatCentavos(resumen.total_efectivo_centavos)}
+                </div>
+              </div>
+            )}
+          </div>
+        }
+        onCancel={() => setShowCerrarDialog(false)}
+        onConfirm={(motivo) => ejecutarCierre(motivo)}
+      />
+
+      <ConfirmDialog
+        open={resolverTargetId !== null}
+        title="Resolver alerta matemática"
+        tone="primary"
+        requireMotivo
+        motivoLabel="Nota de validación / resolución"
+        initialMotivo="Verificado por RH"
+        confirmLabel="Marcar resuelta"
+        busy={cerrando}
+        description="Esta nota quedará guardada en la bitácora de auditoría del periodo."
+        onCancel={() => setResolverTargetId(null)}
+        onConfirm={(nota) => {
+          if (resolverTargetId !== null) return ejecutarResolverAlerta(resolverTargetId, nota);
+        }}
+      />
     </div>
   );
 }

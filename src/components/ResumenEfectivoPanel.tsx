@@ -1,5 +1,6 @@
 import { formatCentavos } from "../types/nucleo";
 import type { PdfGeneradoInfo, ResumenEfectivoPeriodo } from "../types/etapa4";
+import { btnClass, EmptyState } from "./ui/primitives";
 
 interface Props {
   resumen: ResumenEfectivoPeriodo | null;
@@ -20,8 +21,11 @@ export function ResumenEfectivoPanel({
 }: Props) {
   if (!resumen) {
     return (
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-10 text-center text-sm text-zinc-500">
-        Calcula la pre-nómina del periodo para generar la hoja resumen de efectivo y billetes.
+      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60">
+        <EmptyState
+          title="Sin resumen de efectivo disponible"
+          description="Calcula la pre-nómina del periodo para generar la hoja de efectivo y billetes por sucursal."
+        />
       </div>
     );
   }
@@ -60,7 +64,7 @@ export function ResumenEfectivoPanel({
           type="button"
           disabled={generandoPdf}
           onClick={() => void onGenerarPdf()}
-          className="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold disabled:opacity-50"
+          className={btnClass("primary")}
         >
           {generandoPdf ? "Generando PDF..." : "Exportar Hoja Efectivo en PDF"}
         </button>
@@ -73,7 +77,7 @@ export function ResumenEfectivoPanel({
             <button
               type="button"
               onClick={() => void onAbrirPdf(ultimoPdf.ruta_archivo)}
-              className="px-3 py-1 rounded bg-emerald-600 text-zinc-950 font-semibold"
+              className={btnClass("primary", "sm")}
             >
               Abrir PDF para Imprimir
             </button>
@@ -82,7 +86,7 @@ export function ResumenEfectivoPanel({
               onClick={() =>
                 void onDescargarPdf(ultimoPdf.ruta_archivo, "resumen_efectivo_sucursales.pdf")
               }
-              className="px-3 py-1 rounded border border-zinc-700 bg-zinc-800 text-zinc-100"
+              className={btnClass("secondary", "sm")}
             >
               Guardar copia .pdf
             </button>
@@ -90,7 +94,6 @@ export function ResumenEfectivoPanel({
         </div>
       )}
 
-      {/* Desglose por sucursal */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {resumen.sucursales.map((suc) => (
           <div
@@ -131,7 +134,6 @@ export function ResumenEfectivoPanel({
         ))}
       </div>
 
-      {/* Consolidado global de denominaciones */}
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
           Consolidado Global de Billetes y Monedas (Suma exacta de todos los sobres)
@@ -145,7 +147,9 @@ export function ResumenEfectivoPanel({
                 className="rounded border border-zinc-800 bg-zinc-950 p-2.5"
               >
                 <div className="text-zinc-400">{d.etiqueta}</div>
-                <div className="text-sm font-semibold text-zinc-100 mt-0.5">{d.cantidad} pza(s)</div>
+                <div className="text-sm font-semibold text-zinc-100 mt-0.5">
+                  {d.cantidad} pza(s)
+                </div>
                 <div className="text-[11px] text-amber-300">
                   {formatCentavos(d.subtotal_centavos)}
                 </div>

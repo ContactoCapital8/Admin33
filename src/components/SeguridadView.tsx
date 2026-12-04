@@ -6,13 +6,31 @@ import type {
   SesionActual,
   UsuarioLocal,
 } from "../types/etapa5";
+import { SistemaView } from "./SistemaView";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
+import { badgeClass, btnClass, inputClass, selectClass } from "./ui/primitives";
+import { useToast } from "./ui/ToastContext";
 
 interface Props {
   sesion: SesionActual | null;
   onSesionChange: (s: SesionActual) => void;
 }
 
+const BAK_HISTORY_KEY = "rh_bak_history_paths";
+
+function loadBakHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(BAK_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export function SeguridadView({ sesion, onSesionChange }: Props) {
+  const [subTab, setSubTab] = useState<"ACCESO" | "SQLITE">("ACCESO");
   const [usuarios, setUsuarios] = useState<UsuarioLocal[]>([]);
   const [username, setUsername] = useState("");
   const [nombre, setNombre] = useState("");
@@ -23,12 +41,15 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
 
   // Respaldo cifrado AES-256-GCM
   const [passCifrado, setPassCifrado] = useState("");
+  const [bakHistory, setBakHistory] = useState<string[]>(() => loadBakHistory());
+  const [rutaVerificar, setRutaVerificar] = useState<string>(() => loadBakHistory()[0] ?? "");
   const [respaldoInfo, setRespaldoInfo] = useState<RespaldoCifradoInfo | null>(null);
   const [verificacionMsg, setVerificacionMsg] = useState<string | null>(null);
 
+  const [toggleTarget, setToggleTarget] = useState<UsuarioLocal | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const { notifyError, notifySuccess } = useToast();
 
   const esAdmin = !sesion?.usuarios_configurados || sesion?.usuario?.rol === "ADMIN";
 
@@ -41,9 +62,9 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
       const list = await apiEtapa5.listarUsuariosLocales();
       setUsuarios(list);
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     }
-  }, [sesion]);
+  }, [sesion, notifyError]);
 
   useEffect(() => {
     void cargarUsuarios();
@@ -52,8 +73,6 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
   const handleCrearUsuario = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    setError(null);
-    setFeedback(null);
     try {
       const eraPrimero = !sesion?.usuarios_configurados;
       const u = await apiEtapa5.crearUsuarioLocal({
@@ -65,225 +84,327 @@ export function SeguridadView({ sesion, onSesionChange }: Props) {
       if (eraPrimero) {
         const nuevaSes = await apiEtapa5.iniciarSesionLocal(username, password);
         onSesionChange(nuevaSes);
-        setFeedback(`Administrador inicial '${u.username}' activado con sesión iniciada.`);
+        notifySuccess(`Administrador inicial '${u.username}' activado con sesión iniciada.`);
       } else {
-        setFeedback(`Usuario '${u.username}' (${u.rol}) creado.`);
+        notifySuccess(`Usuario '${u.username}' (${u.rol}) creado.`);
       }
       setUsername("");
       setNombre("");
       setPassword("");
       await cargarUsuarios();
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleToggleUsuario = async (u: UsuarioLocal) => {
-    setError(null);
+  const ejecutarToggleUsuario = async (u: UsuarioLocal) => {
+    setBusy(true);
     try {
       await apiEtapa5.cambiarEstadoUsuario(u.id, !u.activo);
+      setToggleTarget(null);
+      notifySuccess(`Usuario '${u.username}' ${!u.activo ? "reactivado" : "desactivado"}.`);
       await cargarUsuarios();
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleExportarCifrado = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    setError(null);
     setVerificacionMsg(null);
     try {
       const info = await apiEtapa5.exportarRespaldoCifrado(passCifrado);
       setRespaldoInfo(info);
-      setFeedback("Respaldo cifrado AES-256-GCM (.rhbak) generado en disco.");
+      setRutaVerificar(info.ruta_archivo);
+      const updated = [info.ruta_archivo, ...bakHistory.filter((p) => p !== info.ruta_archivo)].slice(
+        0,
+        10
+      );
+      setBakHistory(updated);
+      try {
+        localStorage.setItem(BAK_HISTORY_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore storage quota errors
+      }
+      notifySuccess("Respaldo cifrado AES-256-GCM (.rhbak) generado en disco.");
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
   };
 
   const handleVerificarCifrado = async () => {
-    if (!respaldoInfo) return;
-    setError(null);
+    if (!rutaVerificar.trim()) {
+      notifyError("Selecciona o pega la ruta de un archivo .rhbak.");
+      return;
+    }
     try {
-      const bytes = await apiEtapa5.verificarRespaldoCifrado(
-        respaldoInfo.ruta_archivo,
-        passCifrado
-      );
-      setVerificacionMsg(
-        `Verificación exitosa: firma AES-256-GCM válida y cabecera SQLite íntegra (${bytes} bytes).`
-      );
+      const bytes = await apiEtapa5.verificarRespaldoCifrado(rutaVerificar.trim(), passCifrado);
+      const msg = `Verificación exitosa: firma AES-256-GCM válida y cabecera SQLite íntegra (${bytes} bytes).`;
+      setVerificacionMsg(msg);
+      notifySuccess(msg);
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      setVerificacionMsg(null);
+      notifyError(err);
     }
   };
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      {error && (
-        <div className="rounded border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
-          {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded border border-emerald-500/40 bg-emerald-950/40 p-3 text-xs text-emerald-200">
-          {feedback}
-        </div>
-      )}
+    <div className="space-y-4 max-w-5xl">
+      <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-2">
+        <button
+          type="button"
+          onClick={() => setSubTab("ACCESO")}
+          className={btnClass(subTab === "ACCESO" ? "primary" : "secondary", "sm")}
+        >
+          Control de Acceso, Roles y Cifrado (.rhbak)
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("SQLITE")}
+          className={btnClass(subTab === "SQLITE" ? "primary" : "secondary", "sm")}
+        >
+          Diagnóstico SQLite WAL y Respaldos
+        </button>
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Gestión de usuarios y roles */}
-        <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-4">
-          <div>
-            <h3 className="text-sm font-semibold text-zinc-100">
-              Control de Acceso Local (Usuarios y Roles)
-            </h3>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              {sesion?.usuarios_configurados
-                ? "Control activo con PBKDF2-HMAC-SHA256. El rol CONSULTA ve CURP/RFC/NSS/CLABE enmascarados."
-                : "Sin usuarios registrados aún. Crea el primer usuario ADMIN para activar bloqueo por contraseña."}
-            </p>
+      {subTab === "SQLITE" ? (
+        <SistemaView />
+      ) : (
+        <div className="space-y-5">
+          {/* Matriz clara de permisos por rol */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-zinc-100">ADMIN</span>
+                <span className={badgeClass("emerald")}>Control Total</span>
+              </div>
+              <p className="text-zinc-400">
+                Crea/desactiva usuarios, genera respaldos manuales o cifrados <code>.rhbak</code> y
+                opera todos los módulos sin restricciones.
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-zinc-100">NOMINA</span>
+                <span className={badgeClass("sky")}>Operación RH</span>
+              </div>
+              <p className="text-zinc-400">
+                Gestiona empleados, salarios, incidencias, préstamos, cálculo/cierre de nómina,
+                auditoría Excel e impresión en lote.
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-zinc-100">CONSULTA</span>
+                <span className={badgeClass("amber")}>Solo Lectura</span>
+              </div>
+              <p className="text-zinc-400">
+                Consulta recibos, analítica y exporta Excel; recibe{" "}
+                <code>CURP / RFC / NSS / CLABE</code> enmascarados.
+              </p>
+            </div>
           </div>
 
-          {esAdmin && (
-            <form onSubmit={(e) => void handleCrearUsuario(e)} className="space-y-3 border-t border-zinc-800 pt-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Usuario (ej. admin, rh1)"
-                  className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono text-zinc-100"
-                />
-                <input
-                  type="text"
-                  required
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Nombre completo"
-                  className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
-                />
-                <select
-                  value={sesion?.usuarios_configurados ? rol : "ADMIN"}
-                  disabled={!sesion?.usuarios_configurados}
-                  onChange={(e) => setRol(e.target.value as RolUsuario)}
-                  className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono text-zinc-100 disabled:opacity-60"
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-100">
+                  Usuarios Locales (PBKDF2-HMAC-SHA256)
+                </h3>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {sesion?.usuarios_configurados
+                    ? "Control de acceso activo."
+                    : "Sin usuarios registrados aún. Crea el primer usuario ADMIN para activar bloqueo por contraseña."}
+                </p>
+              </div>
+
+              {esAdmin && (
+                <form
+                  onSubmit={(e) => void handleCrearUsuario(e)}
+                  className="space-y-3 border-t border-zinc-800 pt-3"
                 >
-                  <option value="ADMIN">ADMIN (Control total + Usuarios + Backups)</option>
-                  <option value="NOMINA">NOMINA (Operación RH, cálculo, cierre e impresión)</option>
-                  <option value="CONSULTA">CONSULTA (Solo lectura + datos enmascarados)</option>
-                </select>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Usuario (ej. admin, rh1)"
+                      className={inputClass("font-mono text-xs")}
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={nombre}
+                      onChange={(e) => setNombre(e.target.value)}
+                      placeholder="Nombre completo"
+                      className={inputClass()}
+                    />
+                    <select
+                      value={sesion?.usuarios_configurados ? rol : "ADMIN"}
+                      disabled={!sesion?.usuarios_configurados}
+                      onChange={(e) => setRol(e.target.value as RolUsuario)}
+                      className={`${selectClass("font-mono text-xs")} w-full`}
+                    >
+                      <option value="ADMIN">ADMIN</option>
+                      <option value="NOMINA">NOMINA</option>
+                      <option value="CONSULTA">CONSULTA</option>
+                    </select>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Contraseña (mín. 6 caracteres)"
+                      className={inputClass()}
+                    />
+                  </div>
+                  <button type="submit" disabled={busy} className={btnClass("primary")}>
+                    {sesion?.usuarios_configurados
+                      ? "+ Crear Usuario Local"
+                      : "Activar Primer ADMIN"}
+                  </button>
+                </form>
+              )}
+
+              {usuarios.length > 0 && (
+                <div className="overflow-x-auto rounded border border-zinc-800">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                      <tr>
+                        <th className="px-3 py-2">Usuario</th>
+                        <th className="px-3 py-2">Nombre</th>
+                        <th className="px-3 py-2">Rol</th>
+                        <th className="px-3 py-2 text-right">Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/70">
+                      {usuarios.map((u) => (
+                        <tr key={u.id}>
+                          <td className="px-3 py-2 font-mono text-emerald-300">{u.username}</td>
+                          <td className="px-3 py-2 text-zinc-100">{u.nombre_completo}</td>
+                          <td className="px-3 py-2 font-mono text-zinc-300">{u.rol}</td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setToggleTarget(u)}
+                              className={btnClass("secondary", "sm")}
+                            >
+                              {u.activo ? "ACTIVO · Desactivar" : "INACTIVO · Reactivar"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-4 h-fit">
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-100">
+                  Respaldo Cifrado Local (AES-256-GCM)
+                </h3>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Protege toda la base SQLite con cifrado autenticado para resguardo externo.
+                </p>
+              </div>
+
+              <form onSubmit={(e) => void handleExportarCifrado(e)} className="space-y-3">
                 <input
                   type="password"
                   required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Contraseña (mín. 6 caracteres)"
-                  className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+                  minLength={8}
+                  value={passCifrado}
+                  onChange={(e) => setPassCifrado(e.target.value)}
+                  placeholder="Clave de cifrado (mín. 8 caracteres)"
+                  className={inputClass()}
                 />
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold"
-              >
-                {sesion?.usuarios_configurados ? "+ Crear Usuario Local" : "Activar Primer ADMIN"}
-              </button>
-            </form>
-          )}
+                <button
+                  type="submit"
+                  disabled={busy || !esAdmin}
+                  className={`${btnClass("secondary")} w-full`}
+                >
+                  Exportar Respaldo Cifrado (.rhbak)
+                </button>
+              </form>
 
-          {usuarios.length > 0 && (
-            <div className="overflow-x-auto rounded border border-zinc-800">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
-                  <tr>
-                    <th className="px-3 py-2">Usuario</th>
-                    <th className="px-3 py-2">Nombre</th>
-                    <th className="px-3 py-2">Rol</th>
-                    <th className="px-3 py-2 text-right">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-800/70">
-                  {usuarios.map((u) => (
-                    <tr key={u.id}>
-                      <td className="px-3 py-2 font-mono text-emerald-300">{u.username}</td>
-                      <td className="px-3 py-2 text-zinc-100">{u.nombre_completo}</td>
-                      <td className="px-3 py-2 font-mono text-zinc-300">{u.rol}</td>
-                      <td className="px-3 py-2 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleUsuario(u)}
-                          className={`px-2 py-0.5 rounded border font-mono text-[10px] ${
-                            u.activo
-                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                              : "bg-zinc-800 text-zinc-400 border-zinc-700"
-                          }`}
-                        >
-                          {u.activo ? "ACTIVO" : "INACTIVO"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+              {(respaldoInfo || bakHistory.length > 0) && (
+                <div className="rounded border border-zinc-800 bg-zinc-950 p-3 text-xs space-y-2.5">
+                  {respaldoInfo && (
+                    <div className="text-zinc-400">
+                      Último exportado:{" "}
+                      <span className="font-mono text-zinc-200">
+                        {respaldoInfo.bytes_totales}
+                      </span>{" "}
+                      bytes
+                    </div>
+                  )}
 
-        {/* Respaldo Cifrado AES-256-GCM */}
-        <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-4 h-fit">
-          <div>
-            <h3 className="text-sm font-semibold text-zinc-100">
-              Respaldo Cifrado Local (AES-256-GCM)
-            </h3>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Protege toda la base SQLite con cifrado autenticado para resguardo externo en USB.
-            </p>
+                  {bakHistory.length > 0 && (
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">
+                        Seleccionar respaldo .rhbak reciente a verificar
+                      </label>
+                      <select
+                        value={rutaVerificar}
+                        onChange={(e) => setRutaVerificar(e.target.value)}
+                        className={`${selectClass("font-mono text-[11px]")} w-full`}
+                      >
+                        {bakHistory.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={!esAdmin || passCifrado.length < 8 || !rutaVerificar}
+                    onClick={() => void handleVerificarCifrado()}
+                    className={`${btnClass("primary", "sm")} w-full`}
+                  >
+                    Verificar Descifrado e Integridad
+                  </button>
+                  {verificacionMsg && <p className="text-emerald-300">{verificacionMsg}</p>}
+                </div>
+              )}
+            </section>
           </div>
+        </div>
+      )}
 
-          <form onSubmit={(e) => void handleExportarCifrado(e)} className="space-y-3">
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={passCifrado}
-              onChange={(e) => setPassCifrado(e.target.value)}
-              placeholder="Clave de cifrado (mín. 8 caracteres)"
-              className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm text-zinc-100"
-            />
-            <button
-              type="submit"
-              disabled={busy || !esAdmin}
-              className="w-full px-4 py-2 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold text-zinc-100 disabled:opacity-40"
-            >
-              Exportar Respaldo Cifrado (.rhbak)
-            </button>
-          </form>
-
-          {respaldoInfo && (
-            <div className="rounded border border-zinc-800 bg-zinc-950 p-3 text-xs space-y-2">
-              <div className="font-mono text-zinc-300 break-all">{respaldoInfo.ruta_archivo}</div>
-              <div className="text-zinc-400">
-                Tamaño cifrado: <span className="font-mono">{respaldoInfo.bytes_totales}</span> bytes
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleVerificarCifrado()}
-                className="px-3 py-1 rounded bg-emerald-600 text-zinc-950 font-semibold"
-              >
-                Verificar Descifrado e Integridad
-              </button>
-              {verificacionMsg && <p className="text-emerald-300">{verificacionMsg}</p>}
-            </div>
-          )}
-        </section>
-      </div>
+      <ConfirmDialog
+        open={toggleTarget !== null}
+        title={
+          toggleTarget?.activo
+            ? `Desactivar usuario '${toggleTarget.username}'`
+            : `Reactivar usuario '${toggleTarget?.username ?? ""}'`
+        }
+        tone={toggleTarget?.activo ? "warning" : "primary"}
+        confirmLabel={toggleTarget?.activo ? "Sí, desactivar" : "Reactivar"}
+        busy={busy}
+        description={
+          toggleTarget?.activo
+            ? "El usuario no podrá iniciar sesión hasta ser reactivado por un administrador."
+            : "El usuario recuperará su acceso con su rol asignado."
+        }
+        onCancel={() => setToggleTarget(null)}
+        onConfirm={() => {
+          if (toggleTarget) return ejecutarToggleUsuario(toggleTarget);
+        }}
+      />
     </div>
   );
 }

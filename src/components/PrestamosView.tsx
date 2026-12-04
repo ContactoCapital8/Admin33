@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/nucleo";
 import { apiEtapa2 } from "../api/etapa2";
 import type {
@@ -8,11 +8,24 @@ import type {
   TipoPrestamo,
 } from "../types/etapa2";
 import {
+  centavosAInputStr,
   formatCentavos,
   hoyIso,
   parsePesosACentavos,
   type EmpleadoResumen,
 } from "../types/nucleo";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
+import { EmpleadoCombobox } from "./ui/EmpleadoCombobox";
+import {
+  badgeClass,
+  btnClass,
+  EmptyState,
+  inputClass,
+  LoadingBlock,
+  selectClass,
+  ShortcutBar,
+} from "./ui/primitives";
+import { useToast } from "./ui/ToastContext";
 
 export function PrestamosView() {
   const [prestamos, setPrestamos] = useState<PrestamoResumen[]>([]);
@@ -22,6 +35,7 @@ export function PrestamosView() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [estadoCuenta, setEstadoCuenta] = useState<EstadoCuentaPrestamo | null>(null);
   const [showNuevo, setShowNuevo] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   // Abono directo
   const [abonoMontoPesos, setAbonoMontoPesos] = useState("");
@@ -29,10 +43,13 @@ export function PrestamosView() {
   const [abonoNotas, setAbonoNotas] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [pausaTarget, setPausaTarget] = useState<PrestamoResumen | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const { notifyError, notifySuccess } = useToast();
 
   const cargarPrestamos = useCallback(async () => {
+    setLoading(true);
     try {
       const est = filtroEstado === "TODOS" ? null : filtroEstado;
       const [list, emps] = await Promise.all([
@@ -46,22 +63,27 @@ export function PrestamosView() {
         return list[0]?.id ?? null;
       });
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
+    } finally {
+      setLoading(false);
     }
-  }, [filtroEstado]);
+  }, [filtroEstado, notifyError]);
 
-  const cargarEstadoCuenta = useCallback(async (id: number | null) => {
-    if (id === null) {
-      setEstadoCuenta(null);
-      return;
-    }
-    try {
-      const edo = await apiEtapa2.obtenerEstadoCuentaPrestamo(id);
-      setEstadoCuenta(edo);
-    } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
-    }
-  }, []);
+  const cargarEstadoCuenta = useCallback(
+    async (id: number | null) => {
+      if (id === null) {
+        setEstadoCuenta(null);
+        return;
+      }
+      try {
+        const edo = await apiEtapa2.obtenerEstadoCuentaPrestamo(id);
+        setEstadoCuenta(edo);
+      } catch (err) {
+        notifyError(err);
+      }
+    },
+    [notifyError]
+  );
 
   useEffect(() => {
     void cargarPrestamos();
@@ -70,6 +92,12 @@ export function PrestamosView() {
   useEffect(() => {
     void cargarEstadoCuenta(selectedId);
   }, [selectedId, cargarEstadoCuenta]);
+
+  useEffect(() => {
+    if (selectedId !== null) {
+      itemRefs.current[selectedId]?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selectedId]);
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -82,38 +110,71 @@ export function PrestamosView() {
     );
   }, [prestamos, busqueda]);
 
-  const handlePausarReanudar = async (p: PrestamoResumen) => {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (pausaTarget !== null) return;
+      if (e.ctrlKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        setShowNuevo((v) => !v);
+        return;
+      }
+      const target = e.target;
+      const editable =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA");
+      if ((e.ctrlKey && e.key.toLowerCase() === "f") || (e.key === "/" && !editable)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
+      if (editable || filtrados.length === 0) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const idx = filtrados.findIndex((p) => p.id === selectedId);
+        const nextIdx =
+          e.key === "ArrowDown"
+            ? Math.min(filtrados.length - 1, idx + 1)
+            : Math.max(0, idx <= 0 ? 0 : idx - 1);
+        setSelectedId(filtrados[nextIdx].id);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [filtrados, selectedId, pausaTarget]);
+
+  const ejecutarPausaReanudacion = async (p: PrestamoResumen, motivo: string) => {
     const esPausado = p.estado === "PAUSADO";
-    const motivo = window.prompt(
-      `Motivo obligatorio para ${esPausado ? "reanudar" : "pausar"} el préstamo ${p.folio}:`,
-      esPausado ? "Reanudación autorizada" : "Pausa temporal solicitada"
-    );
-    if (!motivo || !motivo.trim()) return;
-    setError(null);
-    setFeedback(null);
+    setSaving(true);
     try {
       if (esPausado) {
         await apiEtapa2.reanudarPrestamo(p.id, motivo);
-        setFeedback(`Préstamo ${p.folio} reanudado (activo en nómina).`);
+        notifySuccess(`Préstamo ${p.folio} reanudado (activo en nómina).`);
       } else {
         await apiEtapa2.pausarPrestamo(p.id, motivo);
-        setFeedback(`Préstamo ${p.folio} pausado.`);
+        notifySuccess(`Préstamo ${p.folio} pausado.`);
       }
+      setPausaTarget(null);
       await cargarPrestamos();
       await cargarEstadoCuenta(p.id);
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
+    } finally {
+      setSaving(false);
     }
   };
+
+  const abonoCentavosPreview = parsePesosACentavos(abonoMontoPesos);
+  const abonoExcedeSaldo =
+    estadoCuenta !== null &&
+    abonoCentavosPreview !== null &&
+    abonoCentavosPreview > estadoCuenta.prestamo.saldo_pendiente_centavos;
 
   const handleRegistrarAbono = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!estadoCuenta) return;
-    setError(null);
-    setFeedback(null);
-    const centavos = parsePesosACentavos(abonoMontoPesos);
-    if (centavos === null || centavos <= 0) {
-      setError("Captura un monto de abono válido mayor a 0.");
+    if (abonoCentavosPreview === null || abonoCentavosPreview <= 0) {
+      notifyError("Captura un monto de abono válido mayor a 0.");
       return;
     }
 
@@ -124,7 +185,7 @@ export function PrestamosView() {
     try {
       const nuevoEdo = await apiEtapa2.registrarAbonoDirecto({
         prestamo_id: p.id,
-        monto_centavos: centavos,
+        monto_centavos: abonoCentavosPreview,
         origen,
         fecha_abono: abonoFecha,
         notas: abonoNotas,
@@ -132,32 +193,53 @@ export function PrestamosView() {
       setAbonoMontoPesos("");
       setAbonoNotas("");
       setEstadoCuenta(nuevoEdo);
-      setFeedback(
+      notifySuccess(
         `Abono registrado. Saldo actual: ${formatCentavos(nuevoEdo.prestamo.saldo_pendiente_centavos)}.`
       );
       await cargarPrestamos();
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
   };
+
+  const progresoPct = estadoCuenta
+    ? Math.min(
+        100,
+        Math.round(
+          (estadoCuenta.prestamo.total_abonado_centavos * 100) /
+            Math.max(1, estadoCuenta.prestamo.monto_total_centavos)
+        )
+      )
+    : 0;
+
+  const periodosRestantes =
+    estadoCuenta &&
+    estadoCuenta.prestamo.saldo_pendiente_centavos > 0 &&
+    estadoCuenta.prestamo.abono_periodico_centavos > 0
+      ? Math.ceil(
+          estadoCuenta.prestamo.saldo_pendiente_centavos /
+            estadoCuenta.prestamo.abono_periodico_centavos
+        )
+      : 0;
 
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <input
+            ref={searchRef}
             type="text"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por folio o empleado..."
-            className="w-full sm:w-64 rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+            placeholder="Buscar por folio o empleado (/ o Ctrl+F)..."
+            className={inputClass("sm:w-72")}
           />
           <select
             value={filtroEstado}
             onChange={(e) => setFiltroEstado(e.target.value)}
-            className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 font-mono"
+            className={selectClass("font-mono text-xs")}
           >
             <option value="TODOS">Todos los estados</option>
             <option value="ACTIVO">ACTIVO</option>
@@ -170,9 +252,9 @@ export function PrestamosView() {
         <button
           type="button"
           onClick={() => setShowNuevo((v) => !v)}
-          className="px-3.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-sm font-semibold"
+          className={btnClass(showNuevo ? "secondary" : "primary")}
         >
-          {showNuevo ? "Cerrar Formulario" : "+ Nuevo Préstamo / Vale"}
+          {showNuevo ? "Cerrar Formulario" : "+ Nuevo Préstamo / Vale (Ctrl+N)"}
         </button>
       </div>
 
@@ -183,47 +265,48 @@ export function PrestamosView() {
             setShowNuevo(false);
             await cargarPrestamos();
             setSelectedId(p.id);
-            setFeedback(`Folio ${p.folio} otorgado por ${formatCentavos(p.monto_total_centavos)}.`);
+            notifySuccess(
+              `Folio ${p.folio} otorgado por ${formatCentavos(p.monto_total_centavos)}.`
+            );
           }}
-          onError={setError}
         />
       )}
 
-      {error && (
-        <div className="rounded border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
-          {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded border border-emerald-500/40 bg-emerald-950/40 p-3 text-xs text-emerald-200">
-          {feedback}
-        </div>
-      )}
-
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Lista izquierda */}
-        <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden flex flex-col max-h-[68vh]">
-          <div className="px-4 py-2.5 border-b border-zinc-800 text-xs text-zinc-400">
-            {filtrados.length} préstamo(s) / vale(s)
+        <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden flex flex-col max-h-[66vh]">
+          <div className="px-4 py-2.5 border-b border-zinc-800 flex justify-between text-xs text-zinc-400">
+            <span>{loading ? "Cargando..." : `${filtrados.length} préstamo(s) / vale(s)`}</span>
+            <span className="font-mono">↑ ↓ navegar</span>
           </div>
           <div className="divide-y divide-zinc-800/70 overflow-y-auto flex-1">
-            {filtrados.length === 0 ? (
-              <div className="p-8 text-center text-sm text-zinc-500">
-                No hay préstamos o vales registrados con este filtro.
-              </div>
+            {loading && prestamos.length === 0 ? (
+              <LoadingBlock text="Cargando cartera de préstamos..." />
+            ) : filtrados.length === 0 ? (
+              <EmptyState
+                title="Sin préstamos con este filtro"
+                description="Otorga un nuevo préstamo/vale o cambia el filtro de estado."
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setShowNuevo(true)}
+                    className={btnClass("primary", "sm")}
+                  >
+                    + Nuevo Préstamo / Vale
+                  </button>
+                }
+              />
             ) : (
               filtrados.map((p) => {
                 const selected = p.id === selectedId;
                 return (
                   <button
                     key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(p.id);
-                      setError(null);
-                      setFeedback(null);
+                    ref={(el) => {
+                      itemRefs.current[p.id] = el;
                     }}
-                    className={`w-full text-left px-4 py-3 transition flex items-start justify-between gap-3 ${
+                    type="button"
+                    onClick={() => setSelectedId(p.id)}
+                    className={`w-full text-left px-4 py-3 transition flex items-start justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
                       selected
                         ? "bg-emerald-500/12 border-l-2 border-l-emerald-400"
                         : "hover:bg-zinc-800/50"
@@ -232,9 +315,7 @@ export function PrestamosView() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs text-emerald-300">{p.folio}</span>
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
-                          {p.tipo}
-                        </span>
+                        <span className={badgeClass("neutral")}>{p.tipo}</span>
                       </div>
                       <div className="text-sm font-medium text-zinc-100 mt-0.5 truncate">
                         {p.numero_empleado} — {p.nombre_completo}
@@ -256,12 +337,12 @@ export function PrestamosView() {
           </div>
         </section>
 
-        {/* Estado de cuenta derecha */}
         <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
           {!estadoCuenta ? (
-            <div className="p-10 text-center text-sm text-zinc-500">
-              Selecciona un préstamo o vale para ver su estado de cuenta.
-            </div>
+            <EmptyState
+              title="Ningún préstamo seleccionado"
+              description="Selecciona un folio de la lista izquierda para consultar su estado de cuenta."
+            />
           ) : (
             <div className="p-5 space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 pb-4">
@@ -288,12 +369,11 @@ export function PrestamosView() {
                   estadoCuenta.prestamo.estado === "PAUSADO") && (
                   <button
                     type="button"
-                    onClick={() => void handlePausarReanudar(estadoCuenta.prestamo)}
-                    className={`px-3 py-1.5 rounded text-xs font-semibold border ${
-                      estadoCuenta.prestamo.estado === "ACTIVO"
-                        ? "border-amber-500/40 bg-amber-950/50 text-amber-200 hover:bg-amber-900/60"
-                        : "border-emerald-500/40 bg-emerald-950/50 text-emerald-200 hover:bg-emerald-900/60"
-                    }`}
+                    onClick={() => setPausaTarget(estadoCuenta.prestamo)}
+                    className={btnClass(
+                      estadoCuenta.prestamo.estado === "ACTIVO" ? "warning" : "primary",
+                      "sm"
+                    )}
                   >
                     {estadoCuenta.prestamo.estado === "ACTIVO"
                       ? "Pausar Abono Automático"
@@ -302,7 +382,24 @@ export function PrestamosView() {
                 )}
               </div>
 
-              {/* Resumen financiero en centavos exactos */}
+              {/* Barra de amortización */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[11px] font-mono text-zinc-400">
+                  <span>Progreso de amortización: {progresoPct}%</span>
+                  <span>
+                    {periodosRestantes > 0
+                      ? `≈ ${periodosRestantes} periodo(s) restante(s)`
+                      : "Liquidado"}
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-500 transition-all"
+                    style={{ width: `${progresoPct}%` }}
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <MetricBox
                   label="Monto Otorgado"
@@ -324,47 +421,69 @@ export function PrestamosView() {
                 />
               </div>
 
-              {/* Registrar abono directo o liquidación */}
               {estadoCuenta.prestamo.saldo_pendiente_centavos > 0 &&
                 estadoCuenta.prestamo.estado !== "CANCELADO" && (
                   <form
                     onSubmit={(e) => void handleRegistrarAbono(e)}
                     className="rounded border border-zinc-800 bg-zinc-950/50 p-4 space-y-3"
                   >
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                      {estadoCuenta.prestamo.estado === "CONGELADO_BAJA"
-                        ? "Registrar Liquidación por Baja"
-                        : "Registrar Abono Directo en Caja"}
-                    </h4>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                        {estadoCuenta.prestamo.estado === "CONGELADO_BAJA"
+                          ? "Registrar Liquidación por Baja"
+                          : "Registrar Abono Directo en Caja"}
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAbonoMontoPesos(
+                            centavosAInputStr(estadoCuenta.prestamo.saldo_pendiente_centavos)
+                          )
+                        }
+                        className={btnClass("secondary", "sm")}
+                      >
+                        Llenar saldo total (
+                        {formatCentavos(estadoCuenta.prestamo.saldo_pendiente_centavos)})
+                      </button>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                      <input
-                        type="text"
-                        required
-                        value={abonoMontoPesos}
-                        onChange={(e) => setAbonoMontoPesos(e.target.value)}
-                        placeholder="Monto $"
-                        className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
-                      />
+                      <div>
+                        <input
+                          type="text"
+                          required
+                          value={abonoMontoPesos}
+                          onChange={(e) => setAbonoMontoPesos(e.target.value)}
+                          placeholder="Monto $"
+                          className={inputClass(
+                            `font-mono ${abonoExcedeSaldo ? "border-red-500" : ""}`
+                          )}
+                        />
+                        {abonoExcedeSaldo && (
+                          <p className="text-[11px] text-red-300 mt-1">
+                            Excede el saldo pendiente
+                          </p>
+                        )}
+                      </div>
                       <input
                         type="date"
                         required
                         value={abonoFecha}
                         onChange={(e) => setAbonoFecha(e.target.value)}
-                        className="rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1.5 text-xs font-mono text-zinc-100"
+                        className={inputClass("font-mono text-xs")}
                       />
                       <input
                         type="text"
                         value={abonoNotas}
                         onChange={(e) => setAbonoNotas(e.target.value)}
                         placeholder="Notas / referencia..."
-                        className="sm:col-span-2 rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+                        className={`sm:col-span-2 ${inputClass()}`}
                       />
                     </div>
                     <div className="flex justify-end">
                       <button
                         type="submit"
-                        disabled={saving}
-                        className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold disabled:opacity-50"
+                        disabled={saving || abonoExcedeSaldo}
+                        className={btnClass("primary")}
                       >
                         {saving ? "Aplicando..." : "Aplicar Abono"}
                       </button>
@@ -372,16 +491,15 @@ export function PrestamosView() {
                   </form>
                 )}
 
-              {/* Movimientos / Estado de cuenta */}
-              <div className="overflow-x-auto rounded border border-zinc-800">
+              <div className="overflow-x-auto rounded border border-zinc-800 max-h-60 overflow-y-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                  <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
                     <tr>
                       <th className="px-3 py-2">Fecha</th>
                       <th className="px-3 py-2">Origen</th>
-                      <th className="px-3 py-2">Saldo Ant.</th>
-                      <th className="px-3 py-2">Abono</th>
-                      <th className="px-3 py-2">Saldo Nuevo</th>
+                      <th className="px-3 py-2 text-right">Saldo Ant.</th>
+                      <th className="px-3 py-2 text-right">Abono</th>
+                      <th className="px-3 py-2 text-right">Saldo Nuevo</th>
                       <th className="px-3 py-2">Notas</th>
                     </tr>
                   </thead>
@@ -397,13 +515,13 @@ export function PrestamosView() {
                         <tr key={a.id}>
                           <td className="px-3 py-2 font-mono text-zinc-300">{a.fecha_abono}</td>
                           <td className="px-3 py-2 font-mono text-zinc-300">{a.origen}</td>
-                          <td className="px-3 py-2 font-mono text-zinc-400">
+                          <td className="px-3 py-2 text-right font-mono text-zinc-400">
                             {formatCentavos(a.saldo_anterior_centavos)}
                           </td>
-                          <td className="px-3 py-2 font-mono text-emerald-300">
+                          <td className="px-3 py-2 text-right font-mono text-emerald-300">
                             -{formatCentavos(a.monto_centavos)}
                           </td>
-                          <td className="px-3 py-2 font-mono text-zinc-100">
+                          <td className="px-3 py-2 text-right font-mono text-zinc-100">
                             {formatCentavos(a.saldo_nuevo_centavos)}
                           </td>
                           <td className="px-3 py-2 text-zinc-400">{a.notas || "—"}</td>
@@ -417,23 +535,54 @@ export function PrestamosView() {
           )}
         </section>
       </div>
+
+      <ShortcutBar
+        items={[
+          { key: "/", label: "Buscar folio o empleado" },
+          { key: "↑ ↓", label: "Cambiar préstamo" },
+          { key: "Ctrl+N", label: "Nuevo préstamo / vale" },
+        ]}
+      />
+
+      <ConfirmDialog
+        open={pausaTarget !== null}
+        title={
+          pausaTarget?.estado === "PAUSADO"
+            ? `Reanudar abono de ${pausaTarget.folio}`
+            : `Pausar abono de ${pausaTarget?.folio ?? ""}`
+        }
+        tone={pausaTarget?.estado === "PAUSADO" ? "primary" : "warning"}
+        requireMotivo
+        initialMotivo={
+          pausaTarget?.estado === "PAUSADO"
+            ? "Reanudación autorizada"
+            : "Pausa temporal solicitada"
+        }
+        confirmLabel={pausaTarget?.estado === "PAUSADO" ? "Reanudar" : "Pausar abono"}
+        busy={saving}
+        description={
+          pausaTarget?.estado === "PAUSADO"
+            ? "El préstamo volverá a descontarse automáticamente en el cálculo de pre-nómina."
+            : "Mientras esté pausado no se aplicarán descuentos automáticos en nómina."
+        }
+        onCancel={() => setPausaTarget(null)}
+        onConfirm={(motivo) => {
+          if (pausaTarget) return ejecutarPausaReanudacion(pausaTarget, motivo);
+        }}
+      />
     </div>
   );
 }
 
 function EstadoPrestamoBadge({ estado }: { estado: EstadoPrestamo }) {
-  const styles: Record<EstadoPrestamo, string> = {
-    ACTIVO: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-    PAUSADO: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-    CONGELADO_BAJA: "bg-red-500/15 text-red-300 border-red-500/30",
-    LIQUIDADO: "bg-zinc-800 text-zinc-300 border-zinc-700",
-    CANCELADO: "bg-zinc-900 text-zinc-500 border-zinc-800",
+  const tone: Record<EstadoPrestamo, "emerald" | "amber" | "red" | "neutral"> = {
+    ACTIVO: "emerald",
+    PAUSADO: "amber",
+    CONGELADO_BAJA: "red",
+    LIQUIDADO: "neutral",
+    CANCELADO: "neutral",
   };
-  return (
-    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${styles[estado]}`}>
-      {estado}
-    </span>
-  );
+  return <span className={badgeClass(tone[estado])}>{estado}</span>;
 }
 
 function MetricBox({
@@ -462,11 +611,9 @@ function MetricBox({
 function NuevoPrestamoForm({
   empleados,
   onCreated,
-  onError,
 }: {
   empleados: EmpleadoResumen[];
   onCreated: (p: PrestamoResumen) => Promise<void>;
-  onError: (e: string | null) => void;
 }) {
   const [empleadoId, setEmpleadoId] = useState<number>(empleados[0]?.id ?? 0);
   const [tipo, setTipo] = useState<TipoPrestamo>("PRESTAMO");
@@ -476,18 +623,21 @@ function NuevoPrestamoForm({
   const [fecha, setFecha] = useState(hoyIso());
   const [notas, setNotas] = useState("");
   const [saving, setSaving] = useState(false);
+  const { notifyError } = useToast();
+
+  const totalPrev = parsePesosACentavos(montoPesos);
+  const abonoPrev = parsePesosACentavos(abonoPesos);
+  const abonoMayorQueTotal =
+    totalPrev !== null && abonoPrev !== null && totalPrev > 0 && abonoPrev > totalPrev;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onError(null);
-    const total = parsePesosACentavos(montoPesos);
-    const abono = parsePesosACentavos(abonoPesos);
-    if (total === null || total <= 0) {
-      onError("Captura un monto total válido mayor a 0.");
+    if (totalPrev === null || totalPrev <= 0) {
+      notifyError("Captura un monto total válido mayor a 0.");
       return;
     }
-    if (abono === null || abono <= 0) {
-      onError("Captura un abono periódico válido mayor a 0.");
+    if (abonoPrev === null || abonoPrev <= 0) {
+      notifyError("Captura un abono periódico válido mayor a 0.");
       return;
     }
 
@@ -497,14 +647,14 @@ function NuevoPrestamoForm({
         empleado_id: empleadoId,
         folio: folio.trim() || null,
         tipo,
-        monto_total_centavos: total,
-        abono_periodico_centavos: abono,
+        monto_total_centavos: totalPrev,
+        abono_periodico_centavos: abonoPrev,
         fecha_otorgamiento: fecha,
         notas,
       });
       await onCreated(p);
     } catch (err) {
-      onError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
@@ -519,21 +669,13 @@ function NuevoPrestamoForm({
         Otorgar Nuevo Préstamo / Vale / Anticipo
       </h3>
       <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
-        <select
-          value={empleadoId}
-          onChange={(e) => setEmpleadoId(Number(e.target.value))}
-          className="sm:col-span-2 rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
-        >
-          {empleados.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.numero_empleado} — {e.nombre_completo}
-            </option>
-          ))}
-        </select>
+        <div className="sm:col-span-2">
+          <EmpleadoCombobox empleados={empleados} value={empleadoId} onChange={setEmpleadoId} />
+        </div>
         <select
           value={tipo}
           onChange={(e) => setTipo(e.target.value as TipoPrestamo)}
-          className="rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1.5 text-xs font-mono text-zinc-100"
+          className={selectClass("font-mono text-xs")}
         >
           <option value="PRESTAMO">PRESTAMO</option>
           <option value="VALE">VALE</option>
@@ -545,22 +687,27 @@ function NuevoPrestamoForm({
           value={montoPesos}
           onChange={(e) => setMontoPesos(e.target.value)}
           placeholder="Monto Total $"
-          className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+          className={inputClass("font-mono")}
         />
-        <input
-          type="text"
-          required
-          value={abonoPesos}
-          onChange={(e) => setAbonoPesos(e.target.value)}
-          placeholder="Abono/Periodo $"
-          className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
-        />
+        <div>
+          <input
+            type="text"
+            required
+            value={abonoPesos}
+            onChange={(e) => setAbonoPesos(e.target.value)}
+            placeholder="Abono/Periodo $"
+            className={inputClass(`font-mono ${abonoMayorQueTotal ? "border-red-500" : ""}`)}
+          />
+          {abonoMayorQueTotal && (
+            <p className="text-[10px] text-red-300 mt-0.5">No debe exceder el total</p>
+          )}
+        </div>
         <input
           type="date"
           required
           value={fecha}
           onChange={(e) => setFecha(e.target.value)}
-          className="rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1.5 text-xs font-mono text-zinc-100"
+          className={inputClass("font-mono text-xs")}
         />
       </div>
       <div className="flex flex-wrap gap-3 items-center justify-between">
@@ -570,20 +717,20 @@ function NuevoPrestamoForm({
             value={folio}
             onChange={(e) => setFolio(e.target.value)}
             placeholder="Folio opcional (automático si vacío)"
-            className="w-56 rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono uppercase text-zinc-100"
+            className={`w-56 ${inputClass("font-mono uppercase text-xs")}`}
           />
           <input
             type="text"
             value={notas}
             onChange={(e) => setNotas(e.target.value)}
             placeholder="Motivo / notas..."
-            className="flex-1 rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+            className={`flex-1 ${inputClass()}`}
           />
         </div>
         <button
           type="submit"
-          disabled={saving || empleados.length === 0}
-          className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold disabled:opacity-50"
+          disabled={saving || empleados.length === 0 || abonoMayorQueTotal}
+          className={btnClass("primary")}
         >
           {saving ? "Guardando..." : "Registrar Préstamo"}
         </button>

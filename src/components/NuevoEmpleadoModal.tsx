@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/nucleo";
 import {
+  formatCentavos,
   hoyIso,
   parsePesosACentavos,
   type EmpleadoDetalle,
   type EsquemaPago,
   type Sucursal,
 } from "../types/nucleo";
+import { btnClass, inputClass, selectClass } from "./ui/primitives";
+import { useToast } from "./ui/ToastContext";
 
 interface Props {
   sucursales: Sucursal[];
@@ -35,18 +38,32 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const numRef = useRef<HTMLInputElement>(null);
+  const { notifyError } = useToast();
 
   useEffect(() => {
     numRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !saving) {
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, saving]);
+
+  const sueldoCentavosPreview = parsePesosACentavos(sueldoBasePesos);
+  const diasNum = Number.parseInt(diasRef, 10);
+  const diarioEstimadoCentavos =
+    sueldoCentavosPreview && sueldoCentavosPreview > 0 && diasNum > 0
+      ? Math.round(sueldoCentavosPreview / diasNum)
+      : null;
+
+  const tarjetaPreview = parsePesosACentavos(tarjetaFijaPesos);
+  const tarjetaInvalida =
+    esquemaPago === "MIXTO" &&
+    tarjetaFijaPesos.trim().length > 0 &&
+    (tarjetaPreview === null || tarjetaPreview <= 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +85,6 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
       montoTarjetaCentavos = parsed;
     }
 
-    const diasNum = Number.parseInt(diasRef, 10);
     if (!Number.isFinite(diasNum) || diasNum <= 0) {
       setError("Los días de periodo de referencia deben ser un entero positivo (ej. 7, 15 o 30).");
       return;
@@ -97,14 +113,20 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
       await onCreated(detalle);
       onClose();
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      const msg = typeof err === "string" ? err : JSON.stringify(err);
+      setError(msg);
+      notifyError(err);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[1px] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="w-full max-w-2xl rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
           <div>
@@ -115,8 +137,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
           </div>
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="text-xs px-2 py-1 rounded border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+            className={btnClass("secondary", "sm")}
           >
             Cerrar (Esc)
           </button>
@@ -131,7 +154,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
 
           {activas.length === 0 ? (
             <div className="rounded border border-amber-500/40 bg-amber-950/40 p-3 text-xs text-amber-200">
-              Primero debes registrar al menos una sucursal activa en la pestaña Sucursales.
+              Primero debes registrar al menos una sucursal activa en Sucursales.
             </div>
           ) : (
             <>
@@ -145,7 +168,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     value={numeroEmpleado}
                     onChange={(e) => setNumeroEmpleado(e.target.value)}
                     placeholder="EMP-001"
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono uppercase text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    className={inputClass("font-mono uppercase")}
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -156,7 +179,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     value={nombreCompleto}
                     onChange={(e) => setNombreCompleto(e.target.value)}
                     placeholder="Nombre y apellidos"
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    className={inputClass()}
                   />
                 </div>
               </div>
@@ -167,7 +190,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   <select
                     value={sucursalId}
                     onChange={(e) => setSucursalId(Number(e.target.value))}
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    className={`${selectClass()} w-full`}
                   >
                     {activas.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -184,7 +207,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     value={puesto}
                     onChange={(e) => setPuesto(e.target.value)}
                     placeholder="Cajero, Auxiliar..."
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    className={inputClass()}
                   />
                 </div>
                 <div>
@@ -194,29 +217,38 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     required
                     value={fechaIngreso}
                     onChange={(e) => setFechaIngreso(e.target.value)}
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    className={inputClass("font-mono")}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-zinc-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-800">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Sueldo Base Periodo ($) *</label>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    Sueldo Base Periodo ($) *
+                  </label>
                   <input
                     type="text"
                     required
                     value={sueldoBasePesos}
                     onChange={(e) => setSueldoBasePesos(e.target.value)}
                     placeholder="4500.00"
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    className={inputClass("font-mono")}
                   />
+                  {diarioEstimadoCentavos !== null ? (
+                    <p className="text-[11px] font-mono text-emerald-300 mt-1">
+                      ≈ {formatCentavos(diarioEstimadoCentavos)} / día
+                    </p>
+                  ) : sueldoBasePesos.trim() ? (
+                    <p className="text-[11px] text-red-300 mt-1">Formato numérico inválido</p>
+                  ) : null}
                 </div>
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Días Periodo Ref.</label>
                   <select
                     value={diasRef}
                     onChange={(e) => setDiasRef(e.target.value)}
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    className={`${selectClass("font-mono")} w-full`}
                   >
                     <option value="7">7 días (Semanal)</option>
                     <option value="14">14 días (Catorcenal)</option>
@@ -229,7 +261,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   <select
                     value={esquemaPago}
                     onChange={(e) => setEsquemaPago(e.target.value as EsquemaPago)}
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    className={`${selectClass("font-mono")} w-full`}
                   >
                     <option value="EFECTIVO">EFECTIVO</option>
                     <option value="TARJETA">TARJETA</option>
@@ -251,8 +283,11 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                         value={tarjetaFijaPesos}
                         onChange={(e) => setTarjetaFijaPesos(e.target.value)}
                         placeholder="2000.00"
-                        className="w-full rounded bg-zinc-950 border border-emerald-600/60 px-3 py-1.5 text-sm font-mono text-zinc-100 focus:outline-none focus:border-emerald-400"
+                        className={inputClass("font-mono border-emerald-600/60")}
                       />
+                      {tarjetaInvalida && (
+                        <p className="text-[11px] text-red-300 mt-1">Debe ser mayor a $0.00</p>
+                      )}
                     </div>
                   )}
                   <div>
@@ -262,7 +297,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                       value={banco}
                       onChange={(e) => setBanco(e.target.value)}
                       placeholder="BBVA, Santander..."
-                      className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+                      className={inputClass()}
                     />
                   </div>
                   <div>
@@ -271,20 +306,20 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                       type="text"
                       value={clabe}
                       onChange={(e) => setClabe(e.target.value)}
-                      className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100 focus:outline-none focus:border-emerald-500"
+                      className={inputClass("font-mono")}
                     />
                   </div>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-zinc-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-800">
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">CURP</label>
                   <input
                     type="text"
                     value={curp}
                     onChange={(e) => setCurp(e.target.value)}
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono uppercase text-zinc-100"
+                    className={inputClass("font-mono uppercase text-xs")}
                   />
                 </div>
                 <div>
@@ -293,7 +328,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     type="text"
                     value={rfc}
                     onChange={(e) => setRfc(e.target.value)}
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono uppercase text-zinc-100"
+                    className={inputClass("font-mono uppercase text-xs")}
                   />
                 </div>
                 <div>
@@ -302,7 +337,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     type="text"
                     value={nss}
                     onChange={(e) => setNss(e.target.value)}
-                    className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono uppercase text-zinc-100"
+                    className={inputClass("font-mono uppercase text-xs")}
                   />
                 </div>
               </div>
@@ -313,22 +348,23 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   type="text"
                   value={notas}
                   onChange={(e) => setNotas(e.target.value)}
-                  className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+                  className={inputClass()}
                 />
               </div>
 
               <div className="pt-2 flex justify-end gap-2 border-t border-zinc-800">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={onClose}
-                  className="px-4 py-2 rounded border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-200"
+                  className={btnClass("secondary")}
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-sm font-semibold disabled:opacity-50"
+                  className={btnClass("primary")}
                 >
                   {saving ? "Guardando..." : "Crear Empleado"}
                 </button>

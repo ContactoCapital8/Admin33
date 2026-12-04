@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/nucleo";
 import { apiEtapa2 } from "../api/etapa2";
 import {
@@ -16,6 +16,18 @@ import {
   type EmpleadoResumen,
   type Sucursal,
 } from "../types/nucleo";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
+import { EmpleadoCombobox } from "./ui/EmpleadoCombobox";
+import {
+  badgeClass,
+  btnClass,
+  EmptyState,
+  inputClass,
+  LoadingBlock,
+  selectClass,
+  ShortcutBar,
+} from "./ui/primitives";
+import { useToast } from "./ui/ToastContext";
 
 interface Props {
   sucursales: Sucursal[];
@@ -39,6 +51,7 @@ export function IncidenciasView({ sucursales }: Props) {
   const [empleados, setEmpleados] = useState<EmpleadoResumen[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
   const [incidencias, setIncidencias] = useState<IncidenciaDetalle[]>([]);
+  const [loading, setLoading] = useState(false);
 
   const [modo, setModo] = useState<"MANUAL" | "EXCEL">("MANUAL");
   const [showNuevoPeriodo, setShowNuevoPeriodo] = useState(false);
@@ -55,9 +68,11 @@ export function IncidenciasView({ sucursales }: Props) {
   const [textoPegado, setTextoPegado] = useState("");
   const [preview, setPreview] = useState<PegadoPreview | null>(null);
 
+  const [eliminarTarget, setEliminarTarget] = useState<IncidenciaDetalle | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const empleadoInputRef = useRef<HTMLInputElement>(null);
+  const { notifyError, notifySuccess } = useToast();
 
   const periodoActual = periodos.find((p) => p.id === periodoId) ?? null;
   const esCerrado = periodoActual?.estado === "CERRADO";
@@ -79,23 +94,26 @@ export function IncidenciasView({ sucursales }: Props) {
         return emps[0]?.id ?? 0;
       });
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     }
-  }, []);
+  }, [notifyError]);
 
   const cargarIncidencias = useCallback(async () => {
     if (periodoId === null) {
       setIncidencias([]);
       return;
     }
+    setLoading(true);
     try {
       const suc = filtroSucursal === "TODAS" ? null : filtroSucursal;
       const list = await apiEtapa2.listarIncidenciasPeriodo(periodoId, suc, null);
       setIncidencias(list);
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
+    } finally {
+      setLoading(false);
     }
-  }, [periodoId, filtroSucursal]);
+  }, [periodoId, filtroSucursal, notifyError]);
 
   useEffect(() => {
     void cargarCatalogos();
@@ -105,10 +123,40 @@ export function IncidenciasView({ sucursales }: Props) {
     void cargarIncidencias();
   }, [cargarIncidencias]);
 
+  // Ajustar fecha por defecto al rango del periodo cuando cambia el periodo seleccionado
+  useEffect(() => {
+    if (!periodoActual) return;
+    const hoy = hoyIso();
+    if (hoy >= periodoActual.fecha_inicio && hoy <= periodoActual.fecha_fin) {
+      setFecha(hoy);
+    } else {
+      setFecha(periodoActual.fecha_inicio);
+    }
+  }, [periodoActual]);
+
+  const fechaFueraDePeriodo =
+    periodoActual !== null &&
+    (fecha < periodoActual.fecha_inicio || fecha > periodoActual.fecha_fin);
+
+  const resumenChips = useMemo(() => {
+    let faltas = 0;
+    let retardos = 0;
+    let horasExtra = 0;
+    let bonosCentavos = 0;
+    let descCentavos = 0;
+    for (const i of incidencias) {
+      if (i.tipo === "FALTA" || i.tipo === "PERMISO_SIN_GOCE") faltas += i.cantidad_centesimas;
+      else if (i.tipo === "RETARDO") retardos += 1;
+      else if (i.tipo === "HORA_EXTRA") horasExtra += i.cantidad_centesimas;
+      else if (i.tipo === "BONO") bonosCentavos += i.monto_centavos;
+      else if (i.tipo === "DESCUENTO") descCentavos += i.monto_centavos;
+    }
+    return { faltas, retardos, horasExtra, bonosCentavos, descCentavos };
+  }, [incidencias]);
+
   const evaluarPegado = useCallback(
     async (texto: string) => {
       setTextoPegado(texto);
-      setError(null);
       if (periodoId === null || !texto.trim()) {
         setPreview(null);
         return;
@@ -117,30 +165,42 @@ export function IncidenciasView({ sucursales }: Props) {
         const prev = await apiEtapa2.previsualizarPegadoIncidencias(periodoId, texto);
         setPreview(prev);
       } catch (err) {
-        setError(typeof err === "string" ? err : JSON.stringify(err));
+        notifyError(err);
       }
     },
-    [periodoId]
+    [periodoId, notifyError]
   );
+
+  const handlePegarPortapapeles = async () => {
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (!txt.trim()) {
+        notifyError("El portapapeles está vacío.");
+        return;
+      }
+      await evaluarPegado(txt);
+      notifySuccess("Tabla pegada desde el portapapeles y pre-validada.");
+    } catch {
+      notifyError("No se pudo leer el portapapeles; pega directamente con Ctrl+V dentro del cuadro.");
+    }
+  };
 
   const handleCrearManual = async (e: React.FormEvent) => {
     e.preventDefault();
     if (periodoId === null) return;
-    setError(null);
-    setFeedback(null);
 
     const cantidadCentesimas =
       tipo === "BONO" || tipo === "DESCUENTO"
         ? 0
         : (parsePesosACentavos(cantidadStr || "0") ?? -1);
     if (cantidadCentesimas < 0) {
-      setError("Cantidad inválida (usa enteros o hasta 2 decimales, ej. 1.5).");
+      notifyError("Cantidad inválida (usa enteros o hasta 2 decimales, ej. 1.5).");
       return;
     }
 
     const montoCentavos = montoStr.trim() ? (parsePesosACentavos(montoStr) ?? -1) : 0;
     if (montoCentavos < 0) {
-      setError("Monto inválido en pesos.");
+      notifyError("Monto inválido en pesos.");
       return;
     }
 
@@ -158,10 +218,11 @@ export function IncidenciasView({ sucursales }: Props) {
       setDescripcion("");
       setMontoStr("");
       setCantidadStr("1");
-      setFeedback("Incidencia registrada.");
+      notifySuccess("Incidencia registrada.");
       await cargarIncidencias();
+      empleadoInputRef.current?.focus();
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
@@ -170,35 +231,30 @@ export function IncidenciasView({ sucursales }: Props) {
   const handleConfirmarPegado = async () => {
     if (periodoId === null || !textoPegado.trim()) return;
     setSaving(true);
-    setError(null);
-    setFeedback(null);
     try {
       const count = await apiEtapa2.confirmarPegadoIncidencias(periodoId, textoPegado);
       setTextoPegado("");
       setPreview(null);
-      setFeedback(`Se importaron ${count} incidencia(s) desde Excel.`);
+      notifySuccess(`Se importaron ${count} incidencia(s) desde Excel.`);
       await cargarIncidencias();
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleEliminar = async (inc: IncidenciaDetalle) => {
-    const motivo = window.prompt(
-      `Motivo obligatorio para eliminar ${inc.tipo} de ${inc.numero_empleado}:`,
-      "Corrección de captura"
-    );
-    if (!motivo || !motivo.trim()) return;
-    setError(null);
-    setFeedback(null);
+  const ejecutarEliminar = async (inc: IncidenciaDetalle, motivo: string) => {
+    setSaving(true);
     try {
       await apiEtapa2.eliminarIncidencia(inc.id, motivo);
-      setFeedback("Incidencia eliminada y registrada en bitácora.");
+      setEliminarTarget(null);
+      notifySuccess("Incidencia eliminada y registrada en bitácora.");
       await cargarIncidencias();
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -206,13 +262,13 @@ export function IncidenciasView({ sucursales }: Props) {
     <div className="space-y-4">
       {/* Selector de Periodo */}
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
             <span className="text-xs text-zinc-400">Periodo:</span>
             <select
               value={periodoId ?? ""}
               onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
-              className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 font-mono"
+              className={selectClass("font-mono text-xs")}
             >
               {periodos.length === 0 ? (
                 <option value="">Sin periodos creados</option>
@@ -231,7 +287,7 @@ export function IncidenciasView({ sucursales }: Props) {
             onChange={(e) =>
               setFiltroSucursal(e.target.value === "TODAS" ? "TODAS" : Number(e.target.value))
             }
-            className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+            className={selectClass("text-xs")}
           >
             <option value="TODAS">Todas las sucursales</option>
             {sucursales.map((s) => (
@@ -244,19 +300,19 @@ export function IncidenciasView({ sucursales }: Props) {
           <button
             type="button"
             onClick={() => setShowNuevoPeriodo((v) => !v)}
-            className="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-zinc-100"
+            className={btnClass("secondary", "sm")}
           >
             {showNuevoPeriodo ? "Cerrar Nuevo Periodo" : "+ Nuevo Periodo"}
           </button>
         </div>
 
-        <div className="inline-flex rounded border border-zinc-700 overflow-hidden text-xs">
+        <div className="inline-flex rounded-md border border-zinc-700 overflow-hidden text-xs">
           <button
             type="button"
             onClick={() => setModo("MANUAL")}
-            className={`px-3 py-1.5 font-medium ${
+            className={`px-3 py-1.5 font-medium transition ${
               modo === "MANUAL"
-                ? "bg-emerald-600 text-zinc-950"
+                ? "bg-emerald-600 text-zinc-950 font-semibold"
                 : "bg-zinc-950 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
@@ -265,9 +321,9 @@ export function IncidenciasView({ sucursales }: Props) {
           <button
             type="button"
             onClick={() => setModo("EXCEL")}
-            className={`px-3 py-1.5 font-medium ${
+            className={`px-3 py-1.5 font-medium transition ${
               modo === "EXCEL"
-                ? "bg-emerald-600 text-zinc-950"
+                ? "bg-emerald-600 text-zinc-950 font-semibold"
                 : "bg-zinc-950 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
@@ -283,20 +339,26 @@ export function IncidenciasView({ sucursales }: Props) {
             await cargarCatalogos();
             setPeriodoId(p.id);
             setFecha(p.fecha_inicio);
-            setFeedback(`Periodo ${p.codigo} creado en BORRADOR.`);
+            notifySuccess(`Periodo ${p.codigo} creado en BORRADOR.`);
           }}
-          onError={setError}
         />
       )}
 
-      {error && (
-        <div className="rounded border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
-          {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded border border-emerald-500/40 bg-emerald-950/40 p-3 text-xs text-emerald-200">
-          {feedback}
+      {!periodoActual && !showNuevoPeriodo && (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60">
+          <EmptyState
+            title="No hay periodos de nómina creados"
+            description="Crea tu primer periodo (semanal, quincenal o mensual) para empezar a capturar incidencias."
+            action={
+              <button
+                type="button"
+                onClick={() => setShowNuevoPeriodo(true)}
+                className={btnClass("primary")}
+              >
+                + Crear primer periodo
+              </button>
+            }
+          />
         </div>
       )}
 
@@ -314,18 +376,13 @@ export function IncidenciasView({ sucursales }: Props) {
         >
           <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
             <div className="sm:col-span-2">
-              <label className="block text-xs text-zinc-400 mb-1">Empleado *</label>
-              <select
+              <label className="block text-xs text-zinc-400 mb-1">Empleado (buscar) *</label>
+              <EmpleadoCombobox
+                empleados={empleados}
                 value={empleadoId}
-                onChange={(e) => setEmpleadoId(Number(e.target.value))}
-                className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
-              >
-                {empleados.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.numero_empleado} — {e.nombre_completo}
-                  </option>
-                ))}
-              </select>
+                onChange={setEmpleadoId}
+                inputRefExternal={empleadoInputRef}
+              />
             </div>
 
             <div>
@@ -333,7 +390,7 @@ export function IncidenciasView({ sucursales }: Props) {
               <select
                 value={tipo}
                 onChange={(e) => setTipo(e.target.value as TipoIncidencia)}
-                className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+                className={`${selectClass()} w-full`}
               >
                 {TIPOS_INCIDENCIA.map((t) => (
                   <option key={t.value} value={t.value}>
@@ -350,7 +407,9 @@ export function IncidenciasView({ sucursales }: Props) {
                 required
                 value={fecha}
                 onChange={(e) => setFecha(e.target.value)}
-                className="w-full rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1.5 text-sm font-mono text-zinc-100"
+                className={inputClass(
+                  `font-mono ${fechaFueraDePeriodo ? "border-amber-500/70" : ""}`
+                )}
               />
             </div>
 
@@ -362,7 +421,7 @@ export function IncidenciasView({ sucursales }: Props) {
                   value={cantidadStr}
                   onChange={(e) => setCantidadStr(e.target.value)}
                   placeholder="1 o 1.5"
-                  className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+                  className={inputClass("font-mono")}
                 />
               </div>
             ) : (
@@ -374,7 +433,7 @@ export function IncidenciasView({ sucursales }: Props) {
                   value={montoStr}
                   onChange={(e) => setMontoStr(e.target.value)}
                   placeholder="500.00"
-                  className="w-full rounded bg-zinc-950 border border-emerald-600/60 px-3 py-1.5 text-sm font-mono text-zinc-100"
+                  className={inputClass("font-mono border-emerald-600/60")}
                 />
               </div>
             )}
@@ -389,7 +448,7 @@ export function IncidenciasView({ sucursales }: Props) {
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
                   placeholder="Motivo..."
-                  className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+                  className={inputClass()}
                 />
               ) : (
                 <input
@@ -397,11 +456,18 @@ export function IncidenciasView({ sucursales }: Props) {
                   value={montoStr}
                   onChange={(e) => setMontoStr(e.target.value)}
                   placeholder="0.00"
-                  className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+                  className={inputClass("font-mono")}
                 />
               )}
             </div>
           </div>
+
+          {fechaFueraDePeriodo && (
+            <p className="text-[11px] text-amber-300">
+              Advertencia: la fecha {fecha} está fuera del rango del periodo (
+              {periodoActual.fecha_inicio} al {periodoActual.fecha_fin}).
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             {tipo !== "BONO" && tipo !== "DESCUENTO" && (
@@ -410,13 +476,13 @@ export function IncidenciasView({ sucursales }: Props) {
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 placeholder="Descripción o nota opcional..."
-                className="flex-1 min-w-[240px] rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+                className={`flex-1 min-w-[240px] ${inputClass()}`}
               />
             )}
             <button
               type="submit"
               disabled={saving || empleados.length === 0}
-              className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-sm font-semibold disabled:opacity-50 ml-auto"
+              className={`${btnClass("primary")} ml-auto`}
             >
               {saving ? "Guardando..." : "+ Registrar Incidencia"}
             </button>
@@ -438,39 +504,46 @@ export function IncidenciasView({ sucursales }: Props) {
                 </span>
               </p>
             </div>
-            {preview && (
-              <div className="flex items-center gap-2 text-xs font-mono">
-                <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  {preview.total_validas} válida(s)
-                </span>
-                {preview.total_errores > 0 && (
-                  <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30">
-                    {preview.total_errores} con error
-                  </span>
-                )}
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handlePegarPortapapeles()}
+                className={btnClass("secondary", "sm")}
+              >
+                Pegar desde portapapeles
+              </button>
+              {preview && (
+                <>
+                  <span className={badgeClass("emerald")}>{preview.total_validas} válida(s)</span>
+                  {preview.total_errores > 0 && (
+                    <span className={badgeClass("red")}>{preview.total_errores} con error</span>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
           <textarea
             rows={5}
             value={textoPegado}
             onChange={(e) => void evaluarPegado(e.target.value)}
-            placeholder={"EMP-001\tFALTA\t2026-02-04\t1\t0\tFalta injustificada\nEMP-002\tHORA_EXTRA\t05/02/2026\t2.5\t0\tInventario"}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 p-3 text-xs font-mono text-zinc-100 focus:outline-none focus:border-emerald-500"
+            placeholder={
+              "EMP-001\tFALTA\t2026-02-04\t1\t0\tFalta injustificada\nEMP-002\tHORA_EXTRA\t05/02/2026\t2.5\t0\tInventario"
+            }
+            className={`${inputClass("font-mono text-xs p-3")}`}
           />
 
           {preview && preview.filas.length > 0 && (
             <div className="overflow-x-auto rounded border border-zinc-800 max-h-60 overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
                   <tr>
                     <th className="px-3 py-2">Línea</th>
                     <th className="px-3 py-2">Empleado</th>
                     <th className="px-3 py-2">Tipo</th>
                     <th className="px-3 py-2">Fecha</th>
-                    <th className="px-3 py-2">Cant.</th>
-                    <th className="px-3 py-2">Monto</th>
+                    <th className="px-3 py-2 text-right">Cant.</th>
+                    <th className="px-3 py-2 text-right">Monto</th>
                     <th className="px-3 py-2">Validación</th>
                   </tr>
                 </thead>
@@ -484,10 +557,12 @@ export function IncidenciasView({ sucursales }: Props) {
                       </td>
                       <td className="px-3 py-1.5 font-mono">{f.tipo}</td>
                       <td className="px-3 py-1.5 font-mono">{f.fecha}</td>
-                      <td className="px-3 py-1.5 font-mono">
+                      <td className="px-3 py-1.5 text-right font-mono">
                         {formatCentesimas(f.cantidad_centesimas)}
                       </td>
-                      <td className="px-3 py-1.5 font-mono">{formatCentavos(f.monto_centavos)}</td>
+                      <td className="px-3 py-1.5 text-right font-mono">
+                        {formatCentavos(f.monto_centavos)}
+                      </td>
                       <td className="px-3 py-1.5">
                         {f.valida ? (
                           <span className="text-emerald-300 font-mono">OK</span>
@@ -509,15 +584,17 @@ export function IncidenciasView({ sucursales }: Props) {
                 setTextoPegado("");
                 setPreview(null);
               }}
-              className="px-3 py-1.5 rounded border border-zinc-700 bg-zinc-800 text-xs text-zinc-200"
+              className={btnClass("secondary", "sm")}
             >
               Limpiar
             </button>
             <button
               type="button"
-              disabled={saving || !preview || preview.total_validas === 0 || preview.total_errores > 0}
+              disabled={
+                saving || !preview || preview.total_validas === 0 || preview.total_errores > 0
+              }
               onClick={() => void handleConfirmarPegado()}
-              className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold disabled:opacity-40"
+              className={btnClass("primary")}
             >
               {saving
                 ? "Importando..."
@@ -527,82 +604,127 @@ export function IncidenciasView({ sucursales }: Props) {
         </div>
       )}
 
-      {/* Tabla de incidencias del periodo */}
-      <section className="rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-          <span>Incidencias registradas en el periodo ({incidencias.length})</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-zinc-950/70 text-zinc-400 uppercase border-b border-zinc-800">
-              <tr>
-                <th className="px-3 py-2">Fecha</th>
-                <th className="px-3 py-2">Empleado</th>
-                <th className="px-3 py-2">Sucursal</th>
-                <th className="px-3 py-2">Tipo</th>
-                <th className="px-3 py-2">Cantidad</th>
-                <th className="px-3 py-2">Monto</th>
-                <th className="px-3 py-2">Descripción</th>
-                <th className="px-3 py-2">Origen</th>
-                <th className="px-3 py-2 text-right">Acción</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800/70">
-              {incidencias.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-zinc-500 text-sm">
-                    {periodoActual
-                      ? "No hay incidencias capturadas en este periodo."
-                      : "Crea o selecciona un periodo para comenzar a capturar incidencias."}
-                  </td>
-                </tr>
-              ) : (
-                incidencias.map((inc) => (
-                  <tr key={inc.id} className="hover:bg-zinc-800/40">
-                    <td className="px-3 py-2 font-mono text-zinc-300">{inc.fecha}</td>
-                    <td className="px-3 py-2">
-                      <span className="font-mono text-emerald-300">{inc.numero_empleado}</span>{" "}
-                      <span className="text-zinc-100">{inc.nombre_completo}</span>
-                    </td>
-                    <td className="px-3 py-2 text-zinc-400">{inc.sucursal_nombre}</td>
-                    <td className="px-3 py-2 font-mono text-zinc-200">{inc.tipo}</td>
-                    <td className="px-3 py-2 font-mono text-zinc-200">
-                      {formatCentesimas(inc.cantidad_centesimas)}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-zinc-100">
-                      {inc.monto_centavos > 0 ? formatCentavos(inc.monto_centavos) : "—"}
-                    </td>
-                    <td className="px-3 py-2 text-zinc-300">{inc.descripcion || "—"}</td>
-                    <td className="px-3 py-2 font-mono text-[10px] text-zinc-400">{inc.origen}</td>
-                    <td className="px-3 py-2 text-right">
-                      {!esCerrado && (
-                        <button
-                          type="button"
-                          onClick={() => void handleEliminar(inc)}
-                          className="px-2 py-0.5 rounded border border-red-500/30 text-red-300 hover:bg-red-950/60"
-                        >
-                          Eliminar
-                        </button>
-                      )}
-                    </td>
+      {/* Tabla de incidencias */}
+      {periodoActual && (
+        <section className="rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-zinc-400">
+              Incidencias registradas en {periodoActual.codigo} ({incidencias.length})
+            </span>
+            {incidencias.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={badgeClass("red")}>
+                  Faltas/PSG: {formatCentesimas(resumenChips.faltas)} d
+                </span>
+                <span className={badgeClass("amber")}>Retardos: {resumenChips.retardos}</span>
+                <span className={badgeClass("sky")}>
+                  H. Extra: {formatCentesimas(resumenChips.horasExtra)} h
+                </span>
+                <span className={badgeClass("emerald")}>
+                  Bonos: {formatCentavos(resumenChips.bonosCentavos)}
+                </span>
+                <span className={badgeClass("neutral")}>
+                  Desc.: {formatCentavos(resumenChips.descCentavos)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {loading ? (
+            <LoadingBlock text="Cargando incidencias del periodo..." />
+          ) : incidencias.length === 0 ? (
+            <EmptyState
+              title="Sin incidencias capturadas en este periodo"
+              description="Captura arriba de forma individual o pega una tabla directamente desde Excel."
+            />
+          ) : (
+            <div className="overflow-x-auto max-h-[52vh] overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                  <tr>
+                    <th className="px-3 py-2">Fecha</th>
+                    <th className="px-3 py-2">Empleado</th>
+                    <th className="px-3 py-2">Sucursal</th>
+                    <th className="px-3 py-2">Tipo</th>
+                    <th className="px-3 py-2 text-right">Cantidad</th>
+                    <th className="px-3 py-2 text-right">Monto</th>
+                    <th className="px-3 py-2">Descripción</th>
+                    <th className="px-3 py-2">Origen</th>
+                    <th className="px-3 py-2 text-right">Acción</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/70">
+                  {incidencias.map((inc) => (
+                    <tr key={inc.id} className="hover:bg-zinc-800/40">
+                      <td className="px-3 py-2 font-mono text-zinc-300">{inc.fecha}</td>
+                      <td className="px-3 py-2">
+                        <span className="font-mono text-emerald-300">{inc.numero_empleado}</span>{" "}
+                        <span className="text-zinc-100">{inc.nombre_completo}</span>
+                      </td>
+                      <td className="px-3 py-2 text-zinc-400">{inc.sucursal_nombre}</td>
+                      <td className="px-3 py-2 font-mono text-zinc-200">{inc.tipo}</td>
+                      <td className="px-3 py-2 text-right font-mono text-zinc-200">
+                        {formatCentesimas(inc.cantidad_centesimas)}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-zinc-100">
+                        {inc.monto_centavos > 0 ? formatCentavos(inc.monto_centavos) : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-zinc-300">{inc.descripcion || "—"}</td>
+                      <td className="px-3 py-2 font-mono text-[10px] text-zinc-400">
+                        {inc.origen}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {!esCerrado && (
+                          <button
+                            type="button"
+                            onClick={() => setEliminarTarget(inc)}
+                            className={btnClass("danger", "sm")}
+                          >
+                            Eliminar
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      <ShortcutBar
+        items={[
+          { key: "Enter", label: "Registrar incidencia" },
+          { key: "Ctrl+V", label: "Pegar tabla en pestaña Excel" },
+        ]}
+      />
+
+      <ConfirmDialog
+        open={eliminarTarget !== null}
+        title="Eliminar incidencia"
+        tone="danger"
+        requireMotivo
+        initialMotivo="Corrección de captura"
+        confirmLabel="Eliminar incidencia"
+        busy={saving}
+        description={
+          <p>
+            Se eliminará <strong>{eliminarTarget?.tipo}</strong> de{" "}
+            <span className="font-mono">{eliminarTarget?.numero_empleado}</span> (
+            {eliminarTarget?.fecha}).
+          </p>
+        }
+        onCancel={() => setEliminarTarget(null)}
+        onConfirm={(motivo) => {
+          if (eliminarTarget) return ejecutarEliminar(eliminarTarget, motivo);
+        }}
+      />
     </div>
   );
 }
 
-function NuevoPeriodoForm({
-  onCreated,
-  onError,
-}: {
-  onCreated: (p: Periodo) => Promise<void>;
-  onError: (e: string | null) => void;
-}) {
+function NuevoPeriodoForm({ onCreated }: { onCreated: (p: Periodo) => Promise<void> }) {
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [tipoPeriodo, setTipoPeriodo] = useState<TipoPeriodo>("QUINCENAL");
@@ -611,10 +733,10 @@ function NuevoPeriodoForm({
   const [fechaPago, setFechaPago] = useState(hoyIso());
   const [diasPeriodo, setDiasPeriodo] = useState("15");
   const [saving, setSaving] = useState(false);
+  const { notifyError } = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onError(null);
     setSaving(true);
     try {
       const p = await apiEtapa2.crearPeriodo({
@@ -628,7 +750,7 @@ function NuevoPeriodoForm({
       });
       await onCreated(p);
     } catch (err) {
-      onError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
@@ -649,7 +771,7 @@ function NuevoPeriodoForm({
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
           placeholder="2026-Q23"
-          className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono uppercase text-zinc-100"
+          className={inputClass("font-mono uppercase text-xs")}
         />
         <input
           type="text"
@@ -657,7 +779,7 @@ function NuevoPeriodoForm({
           value={nombre}
           onChange={(e) => setNombre(e.target.value)}
           placeholder="1ra Quincena Dic"
-          className="sm:col-span-2 rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+          className={`sm:col-span-2 ${inputClass()}`}
         />
         <select
           value={tipoPeriodo}
@@ -666,7 +788,7 @@ function NuevoPeriodoForm({
             setTipoPeriodo(tp);
             setDiasPeriodo(tp === "SEMANAL" ? "7" : tp === "MENSUAL" ? "30" : "15");
           }}
-          className="rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1.5 text-xs font-mono text-zinc-100"
+          className={selectClass("font-mono text-xs")}
         >
           <option value="SEMANAL">SEMANAL</option>
           <option value="QUINCENAL">QUINCENAL</option>
@@ -679,14 +801,10 @@ function NuevoPeriodoForm({
           required
           value={diasPeriodo}
           onChange={(e) => setDiasPeriodo(e.target.value)}
-          className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono text-zinc-100"
+          className={inputClass("font-mono text-xs")}
           title="Días del periodo"
         />
-        <button
-          type="submit"
-          disabled={saving}
-          className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold"
-        >
+        <button type="submit" disabled={saving} className={btnClass("primary")}>
           {saving ? "Creando..." : "Crear Periodo"}
         </button>
       </div>
@@ -698,7 +816,7 @@ function NuevoPeriodoForm({
             required
             value={fechaInicio}
             onChange={(e) => setFechaInicio(e.target.value)}
-            className="flex-1 rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1 font-mono text-zinc-100"
+            className={inputClass("font-mono text-xs")}
           />
         </div>
         <div className="flex items-center gap-2">
@@ -708,7 +826,7 @@ function NuevoPeriodoForm({
             required
             value={fechaFin}
             onChange={(e) => setFechaFin(e.target.value)}
-            className="flex-1 rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1 font-mono text-zinc-100"
+            className={inputClass("font-mono text-xs")}
           />
         </div>
         <div className="flex items-center gap-2">
@@ -718,7 +836,7 @@ function NuevoPeriodoForm({
             required
             value={fechaPago}
             onChange={(e) => setFechaPago(e.target.value)}
-            className="flex-1 rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1 font-mono text-zinc-100"
+            className={inputClass("font-mono text-xs")}
           />
         </div>
       </div>

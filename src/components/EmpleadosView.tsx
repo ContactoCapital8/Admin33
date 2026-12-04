@@ -13,15 +13,27 @@ import {
   type Sucursal,
 } from "../types/nucleo";
 import { NuevoEmpleadoModal } from "./NuevoEmpleadoModal";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
+import {
+  badgeClass,
+  btnClass,
+  EmptyState,
+  inputClass,
+  LoadingBlock,
+  selectClass,
+  ShortcutBar,
+} from "./ui/primitives";
+import { useToast } from "./ui/ToastContext";
 
 interface Props {
   sucursales: Sucursal[];
   onRefreshSucursales: () => Promise<void>;
+  onIrSucursales: () => void;
 }
 
 type TabFicha = "DATOS" | "SALARIOS" | "RECURRENTES" | "BAJA";
 
-export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
+export function EmpleadosView({ sucursales, onRefreshSucursales, onIrSucursales }: Props) {
   const [empleados, setEmpleados] = useState<EmpleadoResumen[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
   const [filtroEstado, setFiltroEstado] = useState<"ACTIVO" | "BAJA" | "TODOS">("ACTIVO");
@@ -31,15 +43,16 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
   const [tab, setTab] = useState<TabFicha>("DATOS");
   const [showNuevoModal, setShowNuevoModal] = useState(false);
 
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [isDirtyFicha, setIsDirtyFicha] = useState(false);
+  const [pendingSelectId, setPendingSelectId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   const searchRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const { notifyError, notifySuccess } = useToast();
 
   const cargarEmpleados = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
       const soloActivos =
         filtroEstado === "ACTIVO" ? true : filtroEstado === "BAJA" ? false : null;
@@ -51,24 +64,28 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
         return list[0]?.id ?? null;
       });
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setLoading(false);
     }
-  }, [filtroEstado, filtroSucursal]);
+  }, [filtroEstado, filtroSucursal, notifyError]);
 
-  const cargarDetalle = useCallback(async (id: number | null) => {
-    if (id === null) {
-      setDetalle(null);
-      return;
-    }
-    try {
-      const det = await api.obtenerEmpleadoDetalle(id);
-      setDetalle(det);
-    } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
-    }
-  }, []);
+  const cargarDetalle = useCallback(
+    async (id: number | null) => {
+      if (id === null) {
+        setDetalle(null);
+        return;
+      }
+      try {
+        const det = await api.obtenerEmpleadoDetalle(id);
+        setDetalle(det);
+        setIsDirtyFicha(false);
+      } catch (err) {
+        notifyError(err);
+      }
+    },
+    [notifyError]
+  );
 
   useEffect(() => {
     void cargarEmpleados();
@@ -77,6 +94,12 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
   useEffect(() => {
     void cargarDetalle(selectedId);
   }, [selectedId, cargarDetalle]);
+
+  useEffect(() => {
+    if (selectedId !== null) {
+      itemRefs.current[selectedId]?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selectedId]);
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -89,15 +112,30 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
     );
   }, [empleados, busqueda]);
 
+  const solicitarSeleccion = useCallback(
+    (nuevoId: number) => {
+      if (nuevoId === selectedId) return;
+      if (isDirtyFicha && tab === "DATOS") {
+        setPendingSelectId(nuevoId);
+      } else {
+        setSelectedId(nuevoId);
+      }
+    },
+    [selectedId, isDirtyFicha, tab]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (showNuevoModal) return;
+      if (showNuevoModal || pendingSelectId !== null) return;
       if (e.ctrlKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
         setShowNuevoModal(true);
         return;
       }
-      if ((e.ctrlKey && e.key.toLowerCase() === "f") || (e.key === "/" && !isEditableTarget(e.target))) {
+      if (
+        (e.ctrlKey && e.key.toLowerCase() === "f") ||
+        (e.key === "/" && !isEditableTarget(e.target))
+      ) {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -112,12 +150,12 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
           e.key === "ArrowDown"
             ? Math.min(filtrados.length - 1, idx + 1)
             : Math.max(0, idx <= 0 ? 0 : idx - 1);
-        setSelectedId(filtrados[nextIdx].id);
+        solicitarSeleccion(filtrados[nextIdx].id);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [filtrados, selectedId, showNuevoModal]);
+  }, [filtrados, selectedId, showNuevoModal, pendingSelectId, solicitarSeleccion]);
 
   const handleCreated = async (nuevo: EmpleadoDetalle) => {
     await onRefreshSucursales();
@@ -125,12 +163,27 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
     setSelectedId(nuevo.empleado.id);
     setDetalle(nuevo);
     setTab("DATOS");
-    setFeedback(`Empleado ${nuevo.empleado.numero_empleado} registrado con salario inicial.`);
+    notifySuccess(`Empleado ${nuevo.empleado.numero_empleado} registrado con salario inicial.`);
   };
+
+  if (sucursales.length === 0) {
+    return (
+      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-8">
+        <EmptyState
+          title="Primero crea una sucursal"
+          description="Para dar de alta empleados necesitas al menos una sucursal activa (por ejemplo: Matriz Centro)."
+          action={
+            <button type="button" onClick={onIrSucursales} className={btnClass("primary")}>
+              Ir a Sucursales (Alt+2)
+            </button>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      {/* Barra superior de filtros y atajos */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
           <input
@@ -139,7 +192,7 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar por nombre, número o puesto (/ o Ctrl+F)..."
-            className="w-full sm:w-72 rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+            className={inputClass("sm:w-72")}
           />
 
           <select
@@ -147,7 +200,7 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
             onChange={(e) =>
               setFiltroSucursal(e.target.value === "TODAS" ? "TODAS" : Number(e.target.value))
             }
-            className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500"
+            className={selectClass()}
           >
             <option value="TODAS">Todas las sucursales</option>
             {sucursales.map((s) => (
@@ -157,7 +210,7 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
             ))}
           </select>
 
-          <div className="inline-flex rounded border border-zinc-700 overflow-hidden text-xs">
+          <div className="inline-flex rounded-md border border-zinc-700 overflow-hidden text-xs">
             {(["ACTIVO", "BAJA", "TODOS"] as const).map((est) => (
               <button
                 key={est}
@@ -165,7 +218,7 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
                 onClick={() => setFiltroEstado(est)}
                 className={`px-3 py-1.5 font-medium transition ${
                   filtroEstado === est
-                    ? "bg-emerald-600 text-zinc-950"
+                    ? "bg-emerald-600 text-zinc-950 font-semibold"
                     : "bg-zinc-950 text-zinc-300 hover:bg-zinc-800"
                 }`}
               >
@@ -178,53 +231,52 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
         <button
           type="button"
           onClick={() => setShowNuevoModal(true)}
-          className="px-3.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-sm font-semibold"
+          className={btnClass("primary")}
         >
           + Nuevo Empleado (Ctrl+N)
         </button>
       </div>
 
-      {error && (
-        <div className="rounded border border-red-500/40 bg-red-950/50 p-3 text-xs text-red-200">
-          {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded border border-emerald-500/40 bg-emerald-950/40 p-3 text-xs text-emerald-200">
-          {feedback}
-        </div>
-      )}
-
-      {/* Pantalla dividida */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Lista izquierda */}
-        <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden flex flex-col max-h-[70vh]">
+        <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden flex flex-col max-h-[68vh]">
           <div className="px-4 py-2.5 border-b border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-            <span>
-              {loading ? "Cargando..." : `${filtrados.length} empleado(s)`}
-            </span>
+            <span>{loading ? "Cargando..." : `${filtrados.length} empleado(s)`}</span>
             <span className="font-mono">↑ ↓ navegar</span>
           </div>
 
           <div className="divide-y divide-zinc-800/70 overflow-y-auto flex-1">
-            {filtrados.length === 0 ? (
-              <div className="p-8 text-center text-sm text-zinc-500">
-                No hay empleados que coincidan con el filtro.
-              </div>
+            {loading && empleados.length === 0 ? (
+              <LoadingBlock text="Cargando catálogo de empleados..." />
+            ) : filtrados.length === 0 ? (
+              <EmptyState
+                title="Sin empleados que coincidan"
+                description="Ajusta la búsqueda/filtros o da de alta un empleado nuevo."
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setShowNuevoModal(true)}
+                    className={btnClass("primary", "sm")}
+                  >
+                    + Nuevo Empleado
+                  </button>
+                }
+              />
             ) : (
               filtrados.map((emp) => {
                 const selected = emp.id === selectedId;
                 return (
                   <button
                     key={emp.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(emp.id);
-                      setFeedback(null);
-                      setError(null);
+                    ref={(el) => {
+                      itemRefs.current[emp.id] = el;
                     }}
-                    className={`w-full text-left px-4 py-3 transition flex items-start justify-between gap-3 ${
-                      selected ? "bg-emerald-500/12 border-l-2 border-l-emerald-400" : "hover:bg-zinc-800/50"
+                    type="button"
+                    onClick={() => solicitarSeleccion(emp.id)}
+                    className={`w-full text-left px-4 py-3 transition flex items-start justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
+                      selected
+                        ? "bg-emerald-500/12 border-l-2 border-l-emerald-400"
+                        : "hover:bg-zinc-800/50"
                     }`}
                   >
                     <div className="min-w-0">
@@ -246,14 +298,8 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
                         {formatCentavos(emp.sueldo_base_vigente_centavos)}
                       </div>
                       <div className="flex items-center justify-end gap-1 mt-1">
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">
-                          {emp.esquema_pago}
-                        </span>
-                        {emp.estado === "BAJA" && (
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40">
-                            BAJA
-                          </span>
-                        )}
+                        <span className={badgeClass("neutral")}>{emp.esquema_pago}</span>
+                        {emp.estado === "BAJA" && <span className={badgeClass("red")}>BAJA</span>}
                       </div>
                     </div>
                   </button>
@@ -263,33 +309,28 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
           </div>
         </section>
 
-        {/* Detalle derecha */}
+        {/* Detalle derecho */}
         <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
           {!detalle ? (
-            <div className="p-10 text-center text-sm text-zinc-500">
-              Selecciona un empleado de la lista o presiona <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 font-mono text-xs">Ctrl+N</kbd> para dar de alta uno nuevo.
-            </div>
+            <EmptyState
+              title="Ningún empleado seleccionado"
+              description="Elige un trabajador de la lista izquierda o registra uno nuevo."
+            />
           ) : (
             <div>
-              {/* Cabecera ficha */}
               <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-start justify-between gap-3 bg-zinc-950/40">
                 <div>
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-zinc-800 text-emerald-300 border border-zinc-700">
-                      {detalle.empleado.numero_empleado}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={badgeClass("emerald")}>{detalle.empleado.numero_empleado}</span>
                     <h2 className="text-base font-semibold text-zinc-100">
                       {detalle.empleado.nombre_completo}
                     </h2>
-                    <span
-                      className={`text-xs font-mono px-2 py-0.5 rounded border ${
-                        detalle.empleado.estado === "ACTIVO"
-                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                          : "bg-red-500/15 text-red-300 border-red-500/30"
-                      }`}
-                    >
+                    <span className={badgeClass(detalle.empleado.estado === "ACTIVO" ? "emerald" : "red")}>
                       {detalle.empleado.estado}
                     </span>
+                    {isDirtyFicha && tab === "DATOS" && (
+                      <span className={badgeClass("amber")}>Cambios sin guardar</span>
+                    )}
                   </div>
                   <p className="text-xs text-zinc-400 mt-1">
                     {detalle.empleado.sucursal_nombre} · {detalle.empleado.puesto} · Ingreso:{" "}
@@ -298,9 +339,7 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
                       <>
                         {" "}
                         · Baja:{" "}
-                        <span className="font-mono text-red-300">
-                          {detalle.empleado.fecha_baja}
-                        </span>
+                        <span className="font-mono text-red-300">{detalle.empleado.fecha_baja}</span>
                       </>
                     )}
                   </p>
@@ -317,7 +356,6 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
                 </div>
               </div>
 
-              {/* Sub-pestañas */}
               <div className="px-5 pt-3 border-b border-zinc-800 flex flex-wrap gap-1.5 bg-zinc-950/20">
                 {(
                   [
@@ -349,53 +387,47 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
                   <DatosEsquemaPanel
                     detalle={detalle}
                     sucursales={sucursales}
+                    onDirtyChange={setIsDirtyFicha}
                     onUpdated={async (msg) => {
-                      setFeedback(msg);
-                      setError(null);
+                      notifySuccess(msg);
+                      setIsDirtyFicha(false);
                       await onRefreshSucursales();
                       await cargarEmpleados();
                       await cargarDetalle(detalle.empleado.id);
                     }}
-                    onError={setError}
                   />
                 )}
                 {tab === "SALARIOS" && (
                   <HistorialSalarialPanel
                     detalle={detalle}
                     onChanged={async (msg) => {
-                      setFeedback(msg);
-                      setError(null);
+                      notifySuccess(msg);
                       await cargarEmpleados();
                       await cargarDetalle(detalle.empleado.id);
                     }}
-                    onError={setError}
                   />
                 )}
                 {tab === "RECURRENTES" && (
                   <RecurrentesPanel
                     detalle={detalle}
                     onChanged={async (msg) => {
-                      setFeedback(msg);
-                      setError(null);
+                      notifySuccess(msg);
                       await cargarEmpleados();
                       await cargarDetalle(detalle.empleado.id);
                     }}
-                    onError={setError}
                   />
                 )}
                 {tab === "BAJA" && (
                   <BajaPanel
                     detalle={detalle}
                     onBajaAplicada={async (res) => {
-                      setFeedback(
-                        `Baja aplicada (${res.fecha_baja}): ${res.salarios_cerrados} salario cerrado, ${res.recurrentes_cerrados} programación(es) cerrada(s), ${res.prestamos_congelados} préstamo(s) congelado(s) (${formatCentavos(res.saldo_prestamos_congelado_centavos)}).`
+                      notifySuccess(
+                        `Baja aplicada (${res.fecha_baja}): ${res.salarios_cerrados} salario cerrado, ${res.recurrentes_cerrados} programación(es) cerrada(s), ${res.prestamos_congelados} préstamo(s) congelado(s).`
                       );
-                      setError(null);
                       await onRefreshSucursales();
                       await cargarEmpleados();
                       await cargarDetalle(detalle.empleado.id);
                     }}
-                    onError={setError}
                   />
                 )}
               </div>
@@ -404,6 +436,14 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
         </section>
       </div>
 
+      <ShortcutBar
+        items={[
+          { key: "/", label: "Buscar empleado" },
+          { key: "↑ ↓", label: "Cambiar empleado" },
+          { key: "Ctrl+N", label: "Nuevo empleado" },
+        ]}
+      />
+
       {showNuevoModal && (
         <NuevoEmpleadoModal
           sucursales={sucursales}
@@ -411,6 +451,23 @@ export function EmpleadosView({ sucursales, onRefreshSucursales }: Props) {
           onCreated={handleCreated}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingSelectId !== null}
+        title="Cambios sin guardar en la ficha"
+        tone="warning"
+        confirmLabel="Descartar cambios"
+        cancelLabel="Seguir editando"
+        description="Tienes cambios sin guardar en la ficha del empleado actual. Si cambias de empleado se perderán."
+        onCancel={() => setPendingSelectId(null)}
+        onConfirm={() => {
+          if (pendingSelectId !== null) {
+            setIsDirtyFicha(false);
+            setSelectedId(pendingSelectId);
+            setPendingSelectId(null);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -424,16 +481,17 @@ function isEditableTarget(target: EventTarget | null): boolean {
 function DatosEsquemaPanel({
   detalle,
   sucursales,
+  onDirtyChange,
   onUpdated,
-  onError,
 }: {
   detalle: EmpleadoDetalle;
   sucursales: Sucursal[];
+  onDirtyChange: (dirty: boolean) => void;
   onUpdated: (msg: string) => Promise<void>;
-  onError: (err: string | null) => void;
 }) {
   const emp = detalle.empleado;
   const esBaja = emp.estado === "BAJA";
+  const { notifyError } = useToast();
 
   const [numeroEmpleado, setNumeroEmpleado] = useState(emp.numero_empleado);
   const [nombreCompleto, setNombreCompleto] = useState(emp.nombre_completo);
@@ -468,14 +526,47 @@ function DatosEsquemaPanel({
     setNotas(emp.notas);
   }, [emp]);
 
+  useEffect(() => {
+    const origTarjeta =
+      emp.monto_tarjeta_fijo_centavos > 0 ? centavosAInputStr(emp.monto_tarjeta_fijo_centavos) : "";
+    const dirty =
+      numeroEmpleado !== emp.numero_empleado ||
+      nombreCompleto !== emp.nombre_completo ||
+      sucursalId !== emp.sucursal_id ||
+      puesto !== emp.puesto ||
+      esquemaPago !== emp.esquema_pago ||
+      tarjetaFijaPesos !== origTarjeta ||
+      banco !== emp.banco ||
+      clabe !== emp.clabe_o_cuenta ||
+      curp !== (emp.curp ?? "") ||
+      rfc !== (emp.rfc ?? "") ||
+      nss !== (emp.nss ?? "") ||
+      notas !== emp.notas;
+    onDirtyChange(dirty);
+  }, [
+    numeroEmpleado,
+    nombreCompleto,
+    sucursalId,
+    puesto,
+    esquemaPago,
+    tarjetaFijaPesos,
+    banco,
+    clabe,
+    curp,
+    rfc,
+    nss,
+    notas,
+    emp,
+    onDirtyChange,
+  ]);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    onError(null);
     let montoTarjeta = 0;
     if (esquemaPago === "MIXTO") {
       const parsed = parsePesosACentavos(tarjetaFijaPesos);
       if (parsed === null || parsed <= 0) {
-        onError("En esquema MIXTO el monto fijo por tarjeta debe ser mayor a 0.");
+        notifyError("En esquema MIXTO el monto fijo por tarjeta debe ser mayor a 0.");
         return;
       }
       montoTarjeta = parsed;
@@ -500,7 +591,7 @@ function DatosEsquemaPanel({
       });
       await onUpdated(`Ficha y esquema de pago de ${numeroEmpleado} actualizados.`);
     } catch (err) {
-      onError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
@@ -522,7 +613,7 @@ function DatosEsquemaPanel({
             disabled={esBaja}
             value={numeroEmpleado}
             onChange={(e) => setNumeroEmpleado(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono uppercase text-zinc-100 disabled:opacity-60"
+            className={inputClass("font-mono uppercase")}
           />
         </div>
         <div className="sm:col-span-2">
@@ -532,7 +623,7 @@ function DatosEsquemaPanel({
             disabled={esBaja}
             value={nombreCompleto}
             onChange={(e) => setNombreCompleto(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 disabled:opacity-60"
+            className={inputClass()}
           />
         </div>
       </div>
@@ -544,7 +635,7 @@ function DatosEsquemaPanel({
             disabled={esBaja}
             value={sucursalId}
             onChange={(e) => setSucursalId(Number(e.target.value))}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 disabled:opacity-60"
+            className={`${selectClass()} w-full`}
           >
             {sucursales.map((s) => (
               <option key={s.id} value={s.id} disabled={!s.activa && s.id !== emp.sucursal_id}>
@@ -560,64 +651,69 @@ function DatosEsquemaPanel({
             disabled={esBaja}
             value={puesto}
             onChange={(e) => setPuesto(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 disabled:opacity-60"
+            className={inputClass()}
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-800">
-        <div>
-          <label className="block text-xs text-zinc-400 mb-1">Esquema de Pago</label>
-          <select
-            disabled={esBaja}
-            value={esquemaPago}
-            onChange={(e) => setEsquemaPago(e.target.value as EsquemaPago)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100 disabled:opacity-60"
-          >
-            <option value="EFECTIVO">EFECTIVO</option>
-            <option value="TARJETA">TARJETA</option>
-            <option value="MIXTO">MIXTO</option>
-          </select>
+      <div className="rounded-md border border-zinc-800 bg-zinc-950/50 p-3.5 space-y-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          Esquema de Pago y Datos Bancarios
         </div>
-
-        {esquemaPago === "MIXTO" && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-xs text-emerald-300 mb-1">Monto Fijo Tarjeta ($)</label>
+            <label className="block text-xs text-zinc-400 mb-1">Esquema de Pago</label>
+            <select
+              disabled={esBaja}
+              value={esquemaPago}
+              onChange={(e) => setEsquemaPago(e.target.value as EsquemaPago)}
+              className={`${selectClass("font-mono")} w-full`}
+            >
+              <option value="EFECTIVO">EFECTIVO</option>
+              <option value="TARJETA">TARJETA</option>
+              <option value="MIXTO">MIXTO</option>
+            </select>
+          </div>
+
+          {esquemaPago === "MIXTO" && (
+            <div>
+              <label className="block text-xs text-emerald-300 mb-1">Monto Fijo Tarjeta ($)</label>
+              <input
+                type="text"
+                disabled={esBaja}
+                value={tarjetaFijaPesos}
+                onChange={(e) => setTarjetaFijaPesos(e.target.value)}
+                placeholder="2000.00"
+                className={inputClass("font-mono border-emerald-600/60")}
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs text-zinc-400 mb-1">Banco</label>
             <input
               type="text"
               disabled={esBaja}
-              value={tarjetaFijaPesos}
-              onChange={(e) => setTarjetaFijaPesos(e.target.value)}
-              placeholder="2000.00"
-              className="w-full rounded bg-zinc-950 border border-emerald-600/60 px-3 py-1.5 text-sm font-mono text-zinc-100 disabled:opacity-60"
+              value={banco}
+              onChange={(e) => setBanco(e.target.value)}
+              className={inputClass()}
             />
           </div>
-        )}
 
-        <div>
-          <label className="block text-xs text-zinc-400 mb-1">Banco</label>
-          <input
-            type="text"
-            disabled={esBaja}
-            value={banco}
-            onChange={(e) => setBanco(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 disabled:opacity-60"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs text-zinc-400 mb-1">CLABE / Cuenta</label>
-          <input
-            type="text"
-            disabled={esBaja}
-            value={clabe}
-            onChange={(e) => setClabe(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100 disabled:opacity-60"
-          />
+          <div>
+            <label className="block text-xs text-zinc-400 mb-1">CLABE / Cuenta</label>
+            <input
+              type="text"
+              disabled={esBaja}
+              value={clabe}
+              onChange={(e) => setClabe(e.target.value)}
+              className={inputClass("font-mono")}
+            />
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-800">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-zinc-800">
         <div>
           <label className="block text-xs text-zinc-400 mb-1">CURP</label>
           <input
@@ -625,7 +721,7 @@ function DatosEsquemaPanel({
             disabled={esBaja}
             value={curp}
             onChange={(e) => setCurp(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono uppercase text-zinc-100 disabled:opacity-60"
+            className={inputClass("font-mono uppercase text-xs")}
           />
         </div>
         <div>
@@ -635,7 +731,7 @@ function DatosEsquemaPanel({
             disabled={esBaja}
             value={rfc}
             onChange={(e) => setRfc(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono uppercase text-zinc-100 disabled:opacity-60"
+            className={inputClass("font-mono uppercase text-xs")}
           />
         </div>
         <div>
@@ -645,7 +741,7 @@ function DatosEsquemaPanel({
             disabled={esBaja}
             value={nss}
             onChange={(e) => setNss(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono uppercase text-zinc-100 disabled:opacity-60"
+            className={inputClass("font-mono uppercase text-xs")}
           />
         </div>
       </div>
@@ -657,17 +753,13 @@ function DatosEsquemaPanel({
           disabled={esBaja}
           value={notas}
           onChange={(e) => setNotas(e.target.value)}
-          className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100 disabled:opacity-60"
+          className={inputClass()}
         />
       </div>
 
       {!esBaja && (
         <div className="pt-2 flex justify-end">
-          <button
-            type="submit"
-            disabled={saving}
-            className="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-sm font-semibold disabled:opacity-50"
-          >
+          <button type="submit" disabled={saving} className={btnClass("primary")}>
             {saving ? "Guardando..." : "Guardar Ficha y Esquema"}
           </button>
         </div>
@@ -679,11 +771,9 @@ function DatosEsquemaPanel({
 function HistorialSalarialPanel({
   detalle,
   onChanged,
-  onError,
 }: {
   detalle: EmpleadoDetalle;
   onChanged: (msg: string) => Promise<void>;
-  onError: (err: string | null) => void;
 }) {
   const esBaja = detalle.empleado.estado === "BAJA";
   const [sueldoBasePesos, setSueldoBasePesos] = useState("");
@@ -691,13 +781,17 @@ function HistorialSalarialPanel({
   const [fechaInicio, setFechaInicio] = useState(hoyIso());
   const [motivo, setMotivo] = useState("");
   const [saving, setSaving] = useState(false);
+  const { notifyError } = useToast();
+
+  const centavosPrev = parsePesosACentavos(sueldoBasePesos);
+  const diasInt = Number.parseInt(diasRef, 10) || 15;
+  const diarioPrev =
+    centavosPrev && centavosPrev > 0 && diasInt > 0 ? Math.round(centavosPrev / diasInt) : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onError(null);
-    const centavos = parsePesosACentavos(sueldoBasePesos);
-    if (centavos === null || centavos <= 0) {
-      onError("Captura un sueldo base válido en pesos (ej. 5200.00).");
+    if (centavosPrev === null || centavosPrev <= 0) {
+      notifyError("Captura un sueldo base válido en pesos (ej. 5200.00).");
       return;
     }
 
@@ -705,9 +799,9 @@ function HistorialSalarialPanel({
     try {
       await api.cambiarSalario({
         empleado_id: detalle.empleado.id,
-        sueldo_base_centavos: centavos,
+        sueldo_base_centavos: centavosPrev,
         sueldo_diario_centavos: null,
-        dias_periodo_referencia: Number.parseInt(diasRef, 10) || 15,
+        dias_periodo_referencia: diasInt,
         fecha_inicio: fechaInicio,
         motivo_cambio: motivo,
       });
@@ -715,7 +809,7 @@ function HistorialSalarialPanel({
       setMotivo("");
       await onChanged("Nuevo salario vigente registrado; periodos pasados permanecen intactos.");
     } catch (err) {
-      onError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
@@ -728,8 +822,8 @@ function HistorialSalarialPanel({
           <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
             <tr>
               <th className="px-3 py-2">Vigencia</th>
-              <th className="px-3 py-2">Sueldo Base</th>
-              <th className="px-3 py-2">Sueldo Diario</th>
+              <th className="px-3 py-2 text-right">Sueldo Base</th>
+              <th className="px-3 py-2 text-right">Sueldo Diario</th>
               <th className="px-3 py-2">Motivo</th>
             </tr>
           </thead>
@@ -740,10 +834,10 @@ function HistorialSalarialPanel({
                   {s.fecha_inicio} →{" "}
                   {s.fecha_fin ?? <span className="text-emerald-300 font-semibold">VIGENTE</span>}
                 </td>
-                <td className="px-3 py-2 font-mono text-zinc-100">
+                <td className="px-3 py-2 text-right font-mono text-zinc-100">
                   {formatCentavos(s.sueldo_base_centavos)}
                 </td>
-                <td className="px-3 py-2 font-mono text-zinc-300">
+                <td className="px-3 py-2 text-right font-mono text-zinc-300">
                   {formatCentavos(s.sueldo_diario_centavos)}
                 </td>
                 <td className="px-3 py-2 text-zinc-300">{s.motivo_cambio}</td>
@@ -759,7 +853,7 @@ function HistorialSalarialPanel({
           className="rounded border border-zinc-800 bg-zinc-950/50 p-4 space-y-3"
         >
           <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-            Registrar Cambio Salarial (cierra la vigencia actual sin alterar periodos pasados)
+            Registrar Cambio Salarial (cierra vigencia actual sin alterar periodos cerrados)
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -770,15 +864,20 @@ function HistorialSalarialPanel({
                 value={sueldoBasePesos}
                 onChange={(e) => setSueldoBasePesos(e.target.value)}
                 placeholder="5500.00"
-                className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+                className={inputClass("font-mono")}
               />
+              {diarioPrev !== null && (
+                <p className="text-[11px] font-mono text-emerald-300 mt-1">
+                  ≈ {formatCentavos(diarioPrev)} / día
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-xs text-zinc-400 mb-1">Días Ref.</label>
               <select
                 value={diasRef}
                 onChange={(e) => setDiasRef(e.target.value)}
-                className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+                className={`${selectClass("font-mono")} w-full`}
               >
                 <option value="7">7 días</option>
                 <option value="14">14 días</option>
@@ -793,7 +892,7 @@ function HistorialSalarialPanel({
                 required
                 value={fechaInicio}
                 onChange={(e) => setFechaInicio(e.target.value)}
-                className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+                className={inputClass("font-mono")}
               />
             </div>
           </div>
@@ -806,14 +905,10 @@ function HistorialSalarialPanel({
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
                 placeholder="Ajuste por desempeño, incremento anual..."
-                className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+                className={inputClass()}
               />
             </div>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold shrink-0 disabled:opacity-50"
-            >
+            <button type="submit" disabled={saving} className={btnClass("primary")}>
               {saving ? "Aplicando..." : "Aplicar Cambio Salarial"}
             </button>
           </div>
@@ -826,11 +921,9 @@ function HistorialSalarialPanel({
 function RecurrentesPanel({
   detalle,
   onChanged,
-  onError,
 }: {
   detalle: EmpleadoDetalle;
   onChanged: (msg: string) => Promise<void>;
-  onError: (err: string | null) => void;
 }) {
   const esBaja = detalle.empleado.estado === "BAJA";
   const [naturaleza, setNaturaleza] = useState<NaturalezaConcepto>("PERCEPCION");
@@ -838,13 +931,14 @@ function RecurrentesPanel({
   const [montoPesos, setMontoPesos] = useState("");
   const [fechaInicio, setFechaInicio] = useState(hoyIso());
   const [saving, setSaving] = useState(false);
+  const [cerrarTargetId, setCerrarTargetId] = useState<number | null>(null);
+  const { notifyError } = useToast();
 
   const handleCrear = async (e: React.FormEvent) => {
     e.preventDefault();
-    onError(null);
     const centavos = parsePesosACentavos(montoPesos);
     if (centavos === null || centavos <= 0) {
-      onError("Captura un monto válido mayor a 0.");
+      notifyError("Captura un monto válido mayor a 0.");
       return;
     }
     setSaving(true);
@@ -861,19 +955,22 @@ function RecurrentesPanel({
       setMontoPesos("");
       await onChanged("Concepto recurrente programado.");
     } catch (err) {
-      onError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleCerrar = async (id: number) => {
-    onError(null);
+  const ejecutarCierre = async (id: number, motivo: string) => {
+    setSaving(true);
     try {
-      await api.desactivarRecurrente(id, hoyIso(), "Cierre manual desde ficha de empleado");
+      await api.desactivarRecurrente(id, hoyIso(), motivo);
+      setCerrarTargetId(null);
       await onChanged("Programación recurrente cerrada.");
     } catch (err) {
-      onError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -885,7 +982,7 @@ function RecurrentesPanel({
             <tr>
               <th className="px-3 py-2">Tipo</th>
               <th className="px-3 py-2">Concepto</th>
-              <th className="px-3 py-2">Monto</th>
+              <th className="px-3 py-2 text-right">Monto</th>
               <th className="px-3 py-2">Vigencia</th>
               <th className="px-3 py-2 text-right">Estado</th>
             </tr>
@@ -901,16 +998,12 @@ function RecurrentesPanel({
               detalle.conceptos_recurrentes.map((r) => (
                 <tr key={r.id}>
                   <td className="px-3 py-2 font-mono">
-                    <span
-                      className={
-                        r.naturaleza === "PERCEPCION" ? "text-emerald-300" : "text-amber-300"
-                      }
-                    >
+                    <span className={badgeClass(r.naturaleza === "PERCEPCION" ? "emerald" : "amber")}>
                       {r.naturaleza}
                     </span>
                   </td>
                   <td className="px-3 py-2 text-zinc-100">{r.concepto}</td>
-                  <td className="px-3 py-2 font-mono text-zinc-100">
+                  <td className="px-3 py-2 text-right font-mono text-zinc-100">
                     {formatCentavos(r.monto_centavos)}
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">
@@ -920,8 +1013,8 @@ function RecurrentesPanel({
                     {r.activo ? (
                       <button
                         type="button"
-                        onClick={() => void handleCerrar(r.id)}
-                        className="px-2 py-0.5 rounded border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                        onClick={() => setCerrarTargetId(r.id)}
+                        className={btnClass("secondary", "sm")}
                       >
                         Cerrar
                       </button>
@@ -948,7 +1041,7 @@ function RecurrentesPanel({
             <select
               value={naturaleza}
               onChange={(e) => setNaturaleza(e.target.value as NaturalezaConcepto)}
-              className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs font-mono text-zinc-100"
+              className={selectClass("font-mono text-xs")}
             >
               <option value="PERCEPCION">PERCEPCION</option>
               <option value="DEDUCCION">DEDUCCION</option>
@@ -959,7 +1052,7 @@ function RecurrentesPanel({
               value={concepto}
               onChange={(e) => setConcepto(e.target.value)}
               placeholder="Concepto (ej. Bono transporte)"
-              className="sm:col-span-2 rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+              className={`sm:col-span-2 ${inputClass()}`}
             />
             <input
               type="text"
@@ -967,7 +1060,7 @@ function RecurrentesPanel({
               value={montoPesos}
               onChange={(e) => setMontoPesos(e.target.value)}
               placeholder="Monto $"
-              className="rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+              className={inputClass("font-mono")}
             />
           </div>
           <div className="flex items-center justify-between gap-3">
@@ -978,19 +1071,30 @@ function RecurrentesPanel({
                 required
                 value={fechaInicio}
                 onChange={(e) => setFechaInicio(e.target.value)}
-                className="rounded bg-zinc-950 border border-zinc-700 px-2.5 py-1 text-xs font-mono text-zinc-100"
+                className={inputClass("font-mono text-xs w-auto")}
               />
             </div>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-semibold disabled:opacity-50"
-            >
+            <button type="submit" disabled={saving} className={btnClass("primary")}>
               {saving ? "Guardando..." : "+ Programar Recurrente"}
             </button>
           </div>
         </form>
       )}
+
+      <ConfirmDialog
+        open={cerrarTargetId !== null}
+        title="Cerrar concepto recurrente"
+        tone="warning"
+        requireMotivo
+        initialMotivo="Cierre manual desde ficha de empleado"
+        confirmLabel="Cerrar programación"
+        busy={saving}
+        description="Ya no se aplicará en los próximos cálculos de pre-nómina."
+        onCancel={() => setCerrarTargetId(null)}
+        onConfirm={(motivo) => {
+          if (cerrarTargetId !== null) return ejecutarCierre(cerrarTargetId, motivo);
+        }}
+      />
     </div>
   );
 }
@@ -998,17 +1102,16 @@ function RecurrentesPanel({
 function BajaPanel({
   detalle,
   onBajaAplicada,
-  onError,
 }: {
   detalle: EmpleadoDetalle;
   onBajaAplicada: (res: BajaResultado) => Promise<void>;
-  onError: (err: string | null) => void;
 }) {
   const emp = detalle.empleado;
   const [fechaBaja, setFechaBaja] = useState(hoyIso());
   const [motivoBaja, setMotivoBaja] = useState("");
   const [confirmado, setConfirmado] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { notifyError } = useToast();
 
   if (emp.estado === "BAJA") {
     return (
@@ -1030,9 +1133,8 @@ function BajaPanel({
 
   const handleBaja = async (e: React.FormEvent) => {
     e.preventDefault();
-    onError(null);
     if (!confirmado) {
-      onError("Marca la casilla de confirmación antes de ejecutar la baja.");
+      notifyError("Marca la casilla de confirmación antes de ejecutar la baja.");
       return;
     }
     setSaving(true);
@@ -1044,7 +1146,7 @@ function BajaPanel({
       });
       await onBajaAplicada(res);
     } catch (err) {
-      onError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }
@@ -1053,11 +1155,14 @@ function BajaPanel({
   return (
     <form onSubmit={(e) => void handleBaja(e)} className="space-y-4">
       <div className="rounded border border-amber-500/40 bg-amber-950/30 p-4 text-xs text-amber-100 space-y-1.5">
-        <p className="font-semibold text-amber-300">Impacto de propagación automática al dar de baja:</p>
+        <p className="font-semibold text-amber-300">
+          Impacto de propagación automática al dar de baja:
+        </p>
         <ul className="list-disc pl-5 space-y-1 text-zinc-300">
           <li>Se cerrará la vigencia del salario actual en la fecha de baja.</li>
           <li>
-            Se cerrarán <span className="font-mono text-zinc-100">{emp.recurrentes_activos_count}</span>{" "}
+            Se cerrarán{" "}
+            <span className="font-mono text-zinc-100">{emp.recurrentes_activos_count}</span>{" "}
             concepto(s) recurrente(s) / programación futura activa.
           </li>
           <li>
@@ -1079,7 +1184,7 @@ function BajaPanel({
             required
             value={fechaBaja}
             onChange={(e) => setFechaBaja(e.target.value)}
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm font-mono text-zinc-100"
+            className={inputClass("font-mono")}
           />
         </div>
         <div className="sm:col-span-2">
@@ -1090,7 +1195,7 @@ function BajaPanel({
             value={motivoBaja}
             onChange={(e) => setMotivoBaja(e.target.value)}
             placeholder="Renuncia voluntaria, término de contrato..."
-            className="w-full rounded bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-sm text-zinc-100"
+            className={inputClass()}
           />
         </div>
       </div>
@@ -1102,15 +1207,12 @@ function BajaPanel({
           onChange={(e) => setConfirmado(e.target.checked)}
           className="rounded border-zinc-700 bg-zinc-950 text-red-500"
         />
-        Confirmo procesar la baja y propagar el cierre de salario, programación futura y congelamiento de préstamos.
+        Confirmo procesar la baja y propagar el cierre de salario, programación futura y congelamiento
+        de préstamos.
       </label>
 
       <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={saving || !confirmado}
-          className="px-4 py-2 rounded bg-red-600 hover:bg-red-500 text-white text-sm font-semibold disabled:opacity-40"
-        >
+        <button type="submit" disabled={saving || !confirmado} className={btnClass("danger")}>
           {saving ? "Procesando baja..." : "Ejecutar Baja con Propagación"}
         </button>
       </div>

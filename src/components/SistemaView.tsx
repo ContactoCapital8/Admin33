@@ -1,34 +1,35 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/nucleo";
 import type { SystemHealth } from "../types/nucleo";
+import { badgeClass, btnClass, LoadingBlock } from "./ui/primitives";
+import { useToast } from "./ui/ToastContext";
 
 export function SistemaView() {
   const [health, setHealth] = useState<SystemHealth | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [backingUp, setBackingUp] = useState(false);
+  const { notifyError, notifySuccess } = useToast();
 
   const loadHealth = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
       const data = await api.healthCheck();
       setHealth(data);
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [notifyError]);
 
   const handleManualBackup = async () => {
     setBackingUp(true);
-    setError(null);
     try {
-      await api.createManualBackup();
+      const path = await api.createManualBackup();
       await loadHealth();
+      notifySuccess(`Respaldo local creado: ${path}`);
     } catch (err) {
-      setError(typeof err === "string" ? err : JSON.stringify(err));
+      notifyError(err);
     } finally {
       setBackingUp(false);
     }
@@ -40,17 +41,8 @@ export function SistemaView() {
 
   return (
     <div className="space-y-4 max-w-4xl">
-      {error && (
-        <div className="rounded-lg border border-red-500/40 bg-red-950/40 p-4 text-sm text-red-200">
-          <p className="font-semibold">Error de conexión o base de datos</p>
-          <p className="font-mono text-xs mt-1 break-all">{error}</p>
-        </div>
-      )}
-
       {loading && !health ? (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-6 text-sm text-zinc-400">
-          Verificando integridad SQLite y respaldos...
-        </div>
+        <LoadingBlock text="Verificando integridad SQLite y respaldos..." />
       ) : health ? (
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Card
@@ -96,7 +88,7 @@ export function SistemaView() {
           type="button"
           onClick={() => void loadHealth()}
           disabled={loading}
-          className="px-4 py-2 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-sm font-medium border border-zinc-700 disabled:opacity-50"
+          className={btnClass("secondary")}
         >
           Re-verificar integridad
         </button>
@@ -104,7 +96,7 @@ export function SistemaView() {
           type="button"
           onClick={() => void handleManualBackup()}
           disabled={backingUp || loading}
-          className="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-sm font-semibold disabled:opacity-50"
+          className={btnClass("primary")}
         >
           {backingUp ? "Respaldando..." : "Crear respaldo manual ahora"}
         </button>
@@ -118,15 +110,7 @@ function Card({ label, value, ok, detail }: { label: string; value: string; ok: 
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-4 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs uppercase tracking-wider text-zinc-400">{label}</span>
-        <span
-          className={`text-xs font-mono px-2 py-0.5 rounded border ${
-            ok
-              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-              : "bg-red-500/15 text-red-300 border-red-500/30"
-          }`}
-        >
-          {ok ? "OK" : "ALERTA"}
-        </span>
+        <span className={badgeClass(ok ? "emerald" : "red")}>{ok ? "OK" : "ALERTA"}</span>
       </div>
       <p className="text-base font-semibold text-zinc-100">{value}</p>
       <p className="text-xs text-zinc-400 font-mono break-all">{detail}</p>
