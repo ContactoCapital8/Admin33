@@ -107,7 +107,10 @@
   - Instalados `lucide-react ^1.87.0` y `recharts ^3.11.3` compatibles con React 19.
   - Reescritos [App.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/App.tsx), [primitives.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/ui/primitives.tsx), [SlideDrawer.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/ui/SlideDrawer.tsx), [CommandPalette.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/ui/CommandPalette.tsx) (`Ctrl+K`) y [DashboardView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/DashboardView.tsx) (4 KPIs, barras apiladas Efectivo vs. Tarjeta, tendencia de costo, progreso de revisión/impresión, alertas accionables con Drawer y modo vista previa demo).
   - Validado `npm run build`, `cargo check` y `cargo test` (17/17 aprobadas) sin modificar `src-tauri/`.
-- [ ] **Fase 2 — Revisión e Impresión de Recibos en Lote (`RecibosImpresionView`)**
+- [x] **Fase 2 — Revisión e Impresión de Recibos en Lote (`RecibosImpresionView` y `ResumenEfectivoPanel`):**
+  - Reconstruidos [RecibosImpresionView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/RecibosImpresionView.tsx) y [ResumenEfectivoPanel.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/ResumenEfectivoPanel.tsx) con el sistema visual Dark Precision (`#09090B`/`#111114`/`#18181B`, `border-white/10`, acento único `indigo-500`, `tabular-nums`, iconos `lucide-react` y `StatusBadge` con punto indicador).
+  - Añadidas barras de progreso superiores (*X de Y recibos revisados* y *A de B impresos en lote*), vista dividida con 4 tarjetas KPI de resumen del empleado y formulario de ajuste auditado (Candado 4) en `SlideDrawer`.
+  - Validado `npm run build`, `cargo check --all-targets` y `cargo test` (17/17 aprobadas) sin tocar `src-tauri/`.
 - [ ] **Fase 3 — Pre-nómina y Auditor de Contadora (`PrenominaView` y `AuditorExcelView`)**
 - [ ] **Fase 4 — Préstamos y Vales (`PrestamosView`)**
 - [ ] **Fase 5 — Empleados, Incidencias, Sucursales y Seguridad (`EmpleadosView`, `IncidenciasView`, `SucursalesView`, `SeguridadView`)**

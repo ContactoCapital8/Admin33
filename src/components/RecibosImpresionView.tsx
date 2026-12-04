@@ -1,4 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  ExternalLink,
+  FileText,
+  Layers,
+  Lock,
+  Plus,
+  Printer,
+  RotateCcw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { apiEtapa2 } from "../api/etapa2";
 import { apiEtapa3 } from "../api/etapa3";
 import { apiEtapa4 } from "../api/etapa4";
@@ -13,19 +29,28 @@ import type {
 import { formatCentavos, parsePesosACentavos, type Sucursal } from "../types/nucleo";
 import { ResumenEfectivoPanel } from "./ResumenEfectivoPanel";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
+import { SlideDrawer } from "./ui/SlideDrawer";
 import {
-  badgeClass,
   btnClass,
+  cardClass,
   EmptyState,
   inputClass,
   LoadingBlock,
   selectClass,
   ShortcutBar,
+  StatusBadge,
 } from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
 interface Props {
   sucursales: Sucursal[];
+}
+
+function schemeBadgeTone(esquema: string): "amber" | "emerald" | "indigo" | "neutral" {
+  if (esquema === "EFECTIVO") return "amber";
+  if (esquema === "TARJETA") return "emerald";
+  if (esquema === "MIXTO") return "indigo";
+  return "neutral";
 }
 
 export function RecibosImpresionView({ sucursales }: Props) {
@@ -41,7 +66,8 @@ export function RecibosImpresionView({ sucursales }: Props) {
   const [selectedReciboId, setSelectedReciboId] = useState<number | null>(null);
   const [reciboDetalle, setReciboDetalle] = useState<ReciboConPartidas | null>(null);
 
-  // Ajuste auditado (Candado 4)
+  // Ajuste auditado en SlideDrawer (Candado 4)
+  const [drawerAjusteOpen, setDrawerAjusteOpen] = useState(false);
   const [ajNat, setAjNat] = useState<"PERCEPCION" | "DEDUCCION">("PERCEPCION");
   const [ajConcepto, setAjConcepto] = useState("");
   const [ajMontoStr, setAjMontoStr] = useState("");
@@ -173,8 +199,17 @@ export function RecibosImpresionView({ sucursales }: Props) {
     [filtrados]
   );
 
+  const revisadosPct =
+    filtrados.length > 0 ? Math.round((revisadosCount / filtrados.length) * 100) : 0;
+
+  const loteActivo = loteDetalle?.lote ?? lotes[0] ?? null;
+  const impresosPct =
+    loteActivo && loteActivo.total_recibos > 0
+      ? Math.round((loteActivo.ultimo_indice_impreso / loteActivo.total_recibos) * 100)
+      : 0;
+
   useEffect(() => {
-    if (subTab !== "REVISION" || eliminarPartidaId !== null) return;
+    if (subTab !== "REVISION" || eliminarPartidaId !== null || drawerAjusteOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target;
       if (
@@ -195,7 +230,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [subTab, filtrados, selectedReciboId, eliminarPartidaId]);
+  }, [subTab, filtrados, selectedReciboId, eliminarPartidaId, drawerAjusteOpen]);
 
   const periodoActual = periodos.find((p) => p.id === periodoId) ?? null;
 
@@ -287,6 +322,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
       setAjConcepto("");
       setAjMontoStr("");
       setAjMotivo("");
+      setDrawerAjusteOpen(false);
       notifySuccess("Ajuste auditado aplicado; neto y dispersión recalculados.");
       await cargarDatosPeriodo(periodoId);
     } catch (err) {
@@ -367,16 +403,83 @@ export function RecibosImpresionView({ sucursales }: Props) {
     }
   };
 
+  const percepcionesDetalle = useMemo(
+    () => reciboDetalle?.partidas.filter((p) => p.naturaleza === "PERCEPCION") ?? [],
+    [reciboDetalle]
+  );
+
+  const deduccionesDetalle = useMemo(
+    () => reciboDetalle?.partidas.filter((p) => p.naturaleza === "DEDUCCION") ?? [],
+    [reciboDetalle]
+  );
+
   return (
     <div className="space-y-4">
-      {/* Nivel 1: Periodo, filtros y progreso */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 space-y-3">
+      {/* Barra superior de progreso de revisión / impresión */}
+      <div className={`${cardClass("p-4")} space-y-4`}>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pb-3.5 border-b border-white/10">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-[#FAFAFA] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                Avance de Revisión (filtro actual)
+              </span>
+              <span className="text-[#A1A1AA] tabular-nums">
+                <strong className="text-[#FAFAFA]">{revisadosCount}</strong> de{" "}
+                <strong className="text-[#FAFAFA]">{filtrados.length}</strong> recibos revisados (
+                {revisadosPct}%)
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-[#18181B] border border-white/10 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  revisadosPct === 100 && filtrados.length > 0 ? "bg-emerald-500" : "bg-indigo-500"
+                }`}
+                style={{ width: `${revisadosPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-[#FAFAFA] flex items-center gap-1.5">
+                <Printer className="w-3.5 h-3.5 text-indigo-400" />
+                {loteActivo ? `Último lote #${loteActivo.id} (${loteActivo.formato})` : "Estado de impresión en lote"}
+              </span>
+              <span className="text-[#A1A1AA] tabular-nums">
+                {loteActivo ? (
+                  <>
+                    <strong className="text-[#FAFAFA]">{loteActivo.ultimo_indice_impreso}</strong> de{" "}
+                    <strong className="text-[#FAFAFA]">{loteActivo.total_recibos}</strong> impresos (
+                    {impresosPct}%)
+                  </>
+                ) : (
+                  "Sin lotes emitidos aún"
+                )}
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-[#18181B] border border-white/10 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  loteActivo?.estado === "INTERRUMPIDO"
+                    ? "bg-red-500"
+                    : impresosPct === 100
+                    ? "bg-emerald-500"
+                    : "bg-indigo-500"
+                }`}
+                style={{ width: `${impresosPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Nivel 1: Filtros de periodo, sucursal, esquema y búsqueda */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <select
               value={periodoId ?? ""}
               onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
-              className={selectClass("font-mono text-xs")}
+              className={selectClass("text-xs tabular-nums min-w-[220px]")}
             >
               {periodos.length === 0 ? (
                 <option value="">Sin periodos</option>
@@ -407,7 +510,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
             <select
               value={filtroEsquema}
               onChange={(e) => setFiltroEsquema(e.target.value)}
-              className={selectClass("font-mono text-xs")}
+              className={selectClass("text-xs")}
             >
               <option value="TODOS">Todos los pagos</option>
               <option value="EFECTIVO">EFECTIVO</option>
@@ -415,38 +518,46 @@ export function RecibosImpresionView({ sucursales }: Props) {
               <option value="MIXTO">MIXTO</option>
             </select>
 
-            <input
-              type="text"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar recibo..."
-              className={inputClass("w-40 text-xs")}
-            />
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar empleado o #..."
+                className={inputClass("w-48 pl-8 text-xs")}
+              />
+            </div>
           </div>
 
-          <span className={badgeClass(revisadosCount === filtrados.length && filtrados.length > 0 ? "emerald" : "neutral")}>
-            Revisados: {revisadosCount} / {filtrados.length}
-          </span>
+          <StatusBadge
+            tone={revisadosCount === filtrados.length && filtrados.length > 0 ? "emerald" : "neutral"}
+          >
+            <span className="tabular-nums">
+              {revisadosCount}/{filtrados.length} revisados
+            </span>
+          </StatusBadge>
         </div>
 
         {/* Nivel 2: Acciones de impresión en lote */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-zinc-800/80">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={busy || filtrados.length === 0}
-              onClick={() => void handleLotePdfMediaCarta()}
-              className={btnClass("primary")}
-            >
-              {busy ? "Generando..." : `Generar PDF Media Carta (${filtrados.length})`}
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
+          <button
+            type="button"
+            disabled={busy || filtrados.length === 0}
+            onClick={() => void handleLotePdfMediaCarta()}
+            className={btnClass("primary")}
+          >
+            <FileText className="w-4 h-4" />
+            <span className="tabular-nums">
+              {busy ? "Generando PDF..." : `Generar PDF Media Carta (${filtrados.length})`}
+            </span>
+          </button>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={impresoraSel}
               onChange={(e) => setImpresoraSel(e.target.value)}
-              className={selectClass("w-52 text-xs")}
+              className={selectClass("w-56 text-xs")}
               title="Impresora térmica 80 mm (Epson TM-T200)"
             >
               {impresoras.length === 0 ? (
@@ -465,6 +576,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
               onClick={() => void handleLoteTermicoEscpos()}
               className={btnClass("secondary")}
             >
+              <Printer className="w-4 h-4" />
               Imprimir Lote 80mm ESC/POS
             </button>
           </div>
@@ -472,18 +584,21 @@ export function RecibosImpresionView({ sucursales }: Props) {
       </div>
 
       {ultimoPdfLote && (
-        <div className="rounded border border-emerald-500/40 bg-emerald-950/35 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div>
-            <span className="font-semibold text-emerald-300">PDF Media Carta listo:</span>{" "}
-            <span className="font-mono text-zinc-200">{ultimoPdfLote.ruta_archivo}</span> (
-            {ultimoPdfLote.total_recibos} recibo(s), {ultimoPdfLote.total_paginas} hoja(s) Carta)
+        <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <StatusBadge tone="indigo">PDF Media Carta</StatusBadge>
+            <span className="font-mono text-[#FAFAFA] truncate">{ultimoPdfLote.ruta_archivo}</span>
+            <span className="text-[#A1A1AA] tabular-nums shrink-0">
+              ({ultimoPdfLote.total_recibos} recibo(s), {ultimoPdfLote.total_paginas} hoja(s))
+            </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void apiEtapa4.abrirPdfGenerado(ultimoPdfLote.ruta_archivo)}
               className={btnClass("primary", "sm")}
             >
+              <ExternalLink className="w-3.5 h-3.5" />
               Abrir PDF en Windows (Imprimir)
             </button>
             <button
@@ -496,33 +611,52 @@ export function RecibosImpresionView({ sucursales }: Props) {
               }
               className={btnClass("secondary", "sm")}
             >
+              <Download className="w-3.5 h-3.5" />
               Guardar copia .pdf
             </button>
           </div>
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-2">
+      {/* Sub-navegación limpia */}
+      <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#111114] border border-white/10 p-1">
         <button
           type="button"
           onClick={() => setSubTab("REVISION")}
-          className={btnClass(subTab === "REVISION" ? "primary" : "secondary", "sm")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+            subTab === "REVISION"
+              ? "bg-indigo-500 text-white"
+              : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+          }`}
         >
-          Revisión Dividida y Ajustes ({filtrados.length})
+          <Layers className="w-3.5 h-3.5" />
+          Revisión Dividida y Ajustes
+          <span className="tabular-nums opacity-80">({filtrados.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setSubTab("LOTES")}
-          className={btnClass(subTab === "LOTES" ? "primary" : "secondary", "sm")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+            subTab === "LOTES"
+              ? "bg-indigo-500 text-white"
+              : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+          }`}
         >
-          Lotes y Recuperación de Atasco ({lotes.length})
+          <Printer className="w-3.5 h-3.5" />
+          Lotes y Recuperación de Atasco
+          <span className="tabular-nums opacity-80">({lotes.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setSubTab("EFECTIVO")}
-          className={btnClass(subTab === "EFECTIVO" ? "warning" : "secondary", "sm")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+            subTab === "EFECTIVO"
+              ? "bg-indigo-500 text-white"
+              : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+          }`}
         >
-          Hoja Efectivo y Billetes por Sucursal
+          <Banknote className="w-3.5 h-3.5" />
+          Hoja Efectivo y Billetes
         </button>
       </div>
 
@@ -531,17 +665,18 @@ export function RecibosImpresionView({ sucursales }: Props) {
       ) : (
         <>
           {subTab === "REVISION" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden flex flex-col max-h-[66vh]">
-                <div className="px-4 py-2 border-b border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-                  <span>{filtrados.length} recibo(s) filtrado(s)</span>
-                  <span className="font-mono">↑ ↓ navegar</span>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* Lista izquierda */}
+              <section className={`${cardClass("overflow-hidden flex flex-col max-h-[70vh]")} lg:col-span-5`}>
+                <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 flex items-center justify-between text-xs text-[#A1A1AA]">
+                  <span className="tabular-nums">{filtrados.length} recibo(s) filtrado(s)</span>
+                  <span className="font-mono text-[11px]">↑ ↓ navegar</span>
                 </div>
-                <div className="divide-y divide-zinc-800/70 overflow-y-auto flex-1">
+                <div className="divide-y divide-white/5 overflow-y-auto flex-1">
                   {filtrados.length === 0 ? (
                     <EmptyState
                       title="Sin recibos para estos filtros"
-                      description="Calcula la pre-nómina en Alt+5 o limpia los filtros de sucursal/esquema."
+                      description="Calcula la pre-nómina del periodo o limpia los filtros de sucursal/esquema."
                     />
                   ) : (
                     filtrados.map((r) => {
@@ -554,38 +689,42 @@ export function RecibosImpresionView({ sucursales }: Props) {
                           }}
                           type="button"
                           onClick={() => setSelectedReciboId(r.id)}
-                          className={`w-full text-left px-4 py-2.5 transition flex items-center justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
+                          className={`w-full text-left px-4 py-3 transition flex items-center justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                             sel
-                              ? "bg-emerald-500/12 border-l-2 border-l-emerald-400"
-                              : "hover:bg-zinc-800/50"
+                              ? "bg-indigo-500/12 border-l-2 border-l-indigo-500"
+                              : "hover:bg-[#18181B]/70"
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium text-zinc-100 truncate">
-                              <span className="font-mono text-xs text-emerald-300 mr-1.5">
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-sm font-medium text-[#FAFAFA] truncate">
+                              <span className="font-mono text-xs text-indigo-400 mr-2 tabular-nums">
                                 {r.numero_empleado}
                               </span>
                               {r.nombre_completo}
                             </div>
-                            <div className="text-[11px] text-zinc-400 truncate">
-                              {r.sucursal_nombre} · {r.esquema_pago_usado}
+                            <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA] truncate">
+                              <span className="truncate">{r.sucursal_nombre}</span>
+                              <StatusBadge tone={schemeBadgeTone(r.esquema_pago_usado)}>
+                                {r.esquema_pago_usado}
+                              </StatusBadge>
                             </div>
                           </div>
-                          <div className="text-right shrink-0">
-                            <div className="font-mono text-xs font-semibold text-zinc-100">
+
+                          <div className="text-right shrink-0 space-y-1">
+                            <div className="text-xs font-semibold text-[#FAFAFA] tabular-nums">
                               {formatCentavos(r.neto_centavos)}
                             </div>
-                            <span
-                              className={badgeClass(
+                            <StatusBadge
+                              tone={
                                 r.congelado
                                   ? "amber"
                                   : r.estado_calculo === "REVISADO"
                                   ? "emerald"
                                   : "neutral"
-                              )}
+                              }
                             >
                               {r.congelado ? "CONGELADO" : r.estado_calculo}
-                            </span>
+                            </StatusBadge>
                           </div>
                         </button>
                       );
@@ -594,260 +733,318 @@ export function RecibosImpresionView({ sucursales }: Props) {
                 </div>
               </section>
 
+              {/* Vista previa derecha + tarjetas resumen del empleado */}
               <section className="lg:col-span-7 space-y-4">
                 {!reciboDetalle ? (
-                  <div className="rounded-lg border border-zinc-800 bg-zinc-900/60">
+                  <div className={cardClass()}>
                     <EmptyState
                       title="Selecciona un recibo"
                       description="Elige un recibo de la lista para revisar su vista previa viva o agregar ajustes auditados."
                     />
                   </div>
                 ) : (
-                  <>
-                    <div className="rounded-lg border border-zinc-700 bg-zinc-950 p-5 space-y-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 pb-3">
-                        <div>
-                          <div className="text-xs font-mono uppercase text-emerald-400">
-                            Vista Previa Recibo #{reciboDetalle.recibo.id} ·{" "}
+                  <div className={`${cardClass("p-5")} space-y-5`}>
+                    {/* Encabezado del recibo */}
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA]">
+                          <span className="font-mono text-indigo-400 tabular-nums">
+                            Recibo #{reciboDetalle.recibo.id}
+                          </span>
+                          <span>·</span>
+                          <span className="font-mono tabular-nums">
                             {periodoActual?.codigo ?? ""}
-                          </div>
-                          <h3 className="text-base font-semibold text-zinc-100 mt-0.5">
-                            {reciboDetalle.recibo.numero_empleado} —{" "}
-                            {reciboDetalle.recibo.nombre_completo}
-                          </h3>
-                          <p className="text-xs text-zinc-400">
-                            {reciboDetalle.recibo.sucursal_nombre} · Esquema:{" "}
-                            <span className="font-mono text-zinc-200">
-                              {reciboDetalle.recibo.esquema_pago_usado}
-                            </span>{" "}
-                            · S. Base:{" "}
-                            <span className="font-mono">
-                              {formatCentavos(reciboDetalle.recibo.sueldo_base_usado_centavos)}
-                            </span>
-                          </p>
+                          </span>
+                          <StatusBadge tone={schemeBadgeTone(reciboDetalle.recibo.esquema_pago_usado)}>
+                            {reciboDetalle.recibo.esquema_pago_usado}
+                          </StatusBadge>
+                          {reciboDetalle.recibo.congelado && (
+                            <StatusBadge tone="amber">
+                              <Lock className="w-3 h-3" /> CONGELADO
+                            </StatusBadge>
+                          )}
                         </div>
-
-                        {!reciboDetalle.recibo.congelado && (
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleRevisado()}
-                            className={btnClass(
-                              reciboDetalle.recibo.estado_calculo === "REVISADO"
-                                ? "primary"
-                                : "secondary",
-                              "sm"
-                            )}
-                          >
-                            {reciboDetalle.recibo.estado_calculo === "REVISADO"
-                              ? "✓ Revisado"
-                              : "Marcar como Revisado"}
-                          </button>
-                        )}
+                        <h3 className="text-base font-semibold text-[#FAFAFA]">
+                          <span className="font-mono text-sm text-[#A1A1AA] mr-2 tabular-nums">
+                            {reciboDetalle.recibo.numero_empleado}
+                          </span>
+                          {reciboDetalle.recibo.nombre_completo}
+                        </h3>
+                        <p className="text-xs text-[#A1A1AA]">
+                          Sucursal: <span className="text-[#FAFAFA]">{reciboDetalle.recibo.sucursal_nombre}</span>
+                        </p>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                        <div className="rounded border border-zinc-800 p-3 space-y-1.5">
-                          <div className="font-semibold text-emerald-300 uppercase border-b border-zinc-800 pb-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!reciboDetalle.recibo.congelado && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setDrawerAjusteOpen(true)}
+                              className={btnClass("secondary", "sm")}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              Agregar Ajuste Auditado
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleRevisado()}
+                              className={btnClass(
+                                reciboDetalle.recibo.estado_calculo === "REVISADO"
+                                  ? "primary"
+                                  : "secondary",
+                                "sm"
+                              )}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {reciboDetalle.recibo.estado_calculo === "REVISADO"
+                                ? "Revisado"
+                                : "Marcar Revisado"}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Tarjetas de resumen del empleado */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                          Sueldo Base
+                        </div>
+                        <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums mt-1">
+                          {formatCentavos(reciboDetalle.recibo.sueldo_base_usado_centavos)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                          Percepciones
+                        </div>
+                        <div className="text-sm font-semibold text-emerald-300 tabular-nums mt-1">
+                          {formatCentavos(reciboDetalle.recibo.total_percepciones_centavos)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                          Deducciones
+                        </div>
+                        <div className="text-sm font-semibold text-red-300 tabular-nums mt-1">
+                          {formatCentavos(reciboDetalle.recibo.total_deducciones_centavos)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-indigo-500/10 border border-indigo-500/30 p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-indigo-300">
+                          Neto a Pagar
+                        </div>
+                        <div className="text-base font-semibold text-[#FAFAFA] tabular-nums mt-0.5">
+                          {formatCentavos(reciboDetalle.recibo.neto_centavos)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Partidas Percepciones / Deducciones */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div className="rounded-lg border border-white/10 bg-[#18181B]/70 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                          <span className="font-semibold text-emerald-300 uppercase tracking-wider text-[11px]">
                             Percepciones
-                          </div>
-                          {reciboDetalle.partidas
-                            .filter((p) => p.naturaleza === "PERCEPCION")
-                            .map((p) => (
-                              <div key={p.id} className="flex items-center justify-between gap-2">
+                          </span>
+                          <span className="text-[11px] text-[#A1A1AA] tabular-nums">
+                            {percepcionesDetalle.length} concepto(s)
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {percepcionesDetalle.map((p) => (
+                            <div
+                              key={p.id}
+                              className="flex items-center justify-between gap-2 py-0.5"
+                            >
+                              <span
+                                className="text-[#FAFAFA] truncate"
+                                title={p.motivo_ajuste ?? p.concepto}
+                              >
+                                {p.concepto}
+                                {p.es_ajuste_manual && (
+                                  <span className="ml-1.5 text-[10px] text-amber-300 font-mono">
+                                    [AJUSTE]
+                                  </span>
+                                )}
+                              </span>
+                              <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                                <span className="text-[#FAFAFA]">
+                                  {formatCentavos(p.monto_centavos)}
+                                </span>
+                                {p.es_ajuste_manual && !reciboDetalle.recibo.congelado && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEliminarPartidaId(p.id)}
+                                    className="text-red-400 hover:text-red-300 p-0.5 rounded hover:bg-red-500/10"
+                                    title="Eliminar ajuste auditado"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-white/10 bg-[#18181B]/70 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                          <span className="font-semibold text-red-300 uppercase tracking-wider text-[11px]">
+                            Deducciones
+                          </span>
+                          <span className="text-[11px] text-[#A1A1AA] tabular-nums">
+                            {deduccionesDetalle.length} concepto(s)
+                          </span>
+                        </div>
+                        {deduccionesDetalle.length === 0 ? (
+                          <div className="text-[#A1A1AA] py-2">Sin deducciones aplicadas.</div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {deduccionesDetalle.map((p) => (
+                              <div
+                                key={p.id}
+                                className="flex items-center justify-between gap-2 py-0.5"
+                              >
                                 <span
-                                  className="text-zinc-200 truncate"
+                                  className="text-[#FAFAFA] truncate"
                                   title={p.motivo_ajuste ?? p.concepto}
                                 >
                                   {p.concepto}
                                   {p.es_ajuste_manual && (
-                                    <span className="ml-1 text-[10px] text-amber-300 font-mono">
+                                    <span className="ml-1.5 text-[10px] text-amber-300 font-mono">
                                       [AJUSTE]
                                     </span>
                                   )}
                                 </span>
-                                <div className="flex items-center gap-2 shrink-0 font-mono">
-                                  <span>{formatCentavos(p.monto_centavos)}</span>
+                                <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                                  <span className="text-red-300">
+                                    {formatCentavos(p.monto_centavos)}
+                                  </span>
                                   {p.es_ajuste_manual && !reciboDetalle.recibo.congelado && (
                                     <button
                                       type="button"
                                       onClick={() => setEliminarPartidaId(p.id)}
-                                      className="text-red-400 hover:text-red-300 px-1"
-                                      title="Eliminar ajuste"
+                                      className="text-red-400 hover:text-red-300 p-0.5 rounded hover:bg-red-500/10"
+                                      title="Eliminar ajuste auditado"
                                     >
-                                      ×
+                                      <Trash2 className="w-3.5 h-3.5" />
                                     </button>
                                   )}
                                 </div>
                               </div>
                             ))}
-                        </div>
-
-                        <div className="rounded border border-zinc-800 p-3 space-y-1.5">
-                          <div className="font-semibold text-red-300 uppercase border-b border-zinc-800 pb-1">
-                            Deducciones
                           </div>
-                          {reciboDetalle.partidas.filter((p) => p.naturaleza === "DEDUCCION")
-                            .length === 0 ? (
-                            <div className="text-zinc-500">Sin deducciones.</div>
-                          ) : (
-                            reciboDetalle.partidas
-                              .filter((p) => p.naturaleza === "DEDUCCION")
-                              .map((p) => (
-                                <div key={p.id} className="flex items-center justify-between gap-2">
-                                  <span
-                                    className="text-zinc-200 truncate"
-                                    title={p.motivo_ajuste ?? p.concepto}
-                                  >
-                                    {p.concepto}
-                                    {p.es_ajuste_manual && (
-                                      <span className="ml-1 text-[10px] text-amber-300 font-mono">
-                                        [AJUSTE]
-                                      </span>
-                                    )}
-                                  </span>
-                                  <div className="flex items-center gap-2 shrink-0 font-mono">
-                                    <span className="text-red-300">
-                                      {formatCentavos(p.monto_centavos)}
-                                    </span>
-                                    {p.es_ajuste_manual && !reciboDetalle.recibo.congelado && (
-                                      <button
-                                        type="button"
-                                        onClick={() => setEliminarPartidaId(p.id)}
-                                        className="text-red-400 hover:text-red-300 px-1"
-                                        title="Eliminar ajuste"
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              ))
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="border-t border-zinc-800 pt-3 flex flex-wrap items-center justify-between gap-3">
-                        <div className="text-xs font-mono text-zinc-400">
-                          Tarjeta:{" "}
-                          <span className="text-zinc-100">
-                            {formatCentavos(reciboDetalle.recibo.pago_tarjeta_centavos)}
-                          </span>{" "}
-                          · Sobre Efectivo:{" "}
-                          <span className="text-amber-300">
-                            {formatCentavos(reciboDetalle.recibo.pago_efectivo_centavos)}
-                          </span>
-                        </div>
-                        <div className="font-mono text-base font-semibold text-emerald-300">
-                          NETO: {formatCentavos(reciboDetalle.recibo.neto_centavos)}
-                        </div>
+                        )}
                       </div>
                     </div>
 
-                    {!reciboDetalle.recibo.congelado && (
-                      <form
-                        onSubmit={(e) => void handleAgregarAjuste(e)}
-                        className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3"
-                      >
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                          Agregar Partida de Ajuste Auditado (Nunca se edita el neto directo)
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                          <select
-                            value={ajNat}
-                            onChange={(e) => setAjNat(e.target.value as "PERCEPCION" | "DEDUCCION")}
-                            className={selectClass("font-mono text-xs")}
-                          >
-                            <option value="PERCEPCION">PERCEPCION (+)</option>
-                            <option value="DEDUCCION">DEDUCCION (-)</option>
-                          </select>
-                          <input
-                            type="text"
-                            required
-                            value={ajConcepto}
-                            onChange={(e) => setAjConcepto(e.target.value)}
-                            placeholder="Concepto del ajuste"
-                            className={`sm:col-span-2 ${inputClass()}`}
-                          />
-                          <input
-                            type="text"
-                            required
-                            value={ajMontoStr}
-                            onChange={(e) => setAjMontoStr(e.target.value)}
-                            placeholder="Monto $"
-                            className={inputClass("font-mono")}
-                          />
-                        </div>
-                        <div className="flex flex-wrap gap-3 items-center">
-                          <input
-                            type="text"
-                            required
-                            value={ajMotivo}
-                            onChange={(e) => setAjMotivo(e.target.value)}
-                            placeholder="Motivo obligatorio para bitácora de auditoría..."
-                            className={`flex-1 min-w-[220px] ${inputClass()}`}
-                          />
-                          <button type="submit" disabled={busy} className={btnClass("primary")}>
-                            Aplicar Ajuste Auditado
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </>
+                    {/* Pie de dispersión */}
+                    <div className="border-t border-white/10 pt-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-4 tabular-nums">
+                        <span className="inline-flex items-center gap-1.5 text-[#A1A1AA]">
+                          <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
+                          Tarjeta:{" "}
+                          <strong className="text-[#FAFAFA]">
+                            {formatCentavos(reciboDetalle.recibo.pago_tarjeta_centavos)}
+                          </strong>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[#A1A1AA]">
+                          <Banknote className="w-3.5 h-3.5 text-amber-400" />
+                          Sobre Efectivo:{" "}
+                          <strong className="text-amber-300">
+                            {formatCentavos(reciboDetalle.recibo.pago_efectivo_centavos)}
+                          </strong>
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#A1A1AA]">
+                        Ajustes trazables vía bitácora (Candado 4)
+                      </span>
+                    </div>
+                  </div>
                 )}
               </section>
             </div>
           )}
 
           {subTab === "LOTES" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-zinc-800 text-xs text-zinc-400">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <section className={`${cardClass("overflow-hidden")} lg:col-span-5`}>
+                <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 text-xs text-[#A1A1AA] tabular-nums">
                   Historial de lotes de impresión ({lotes.length})
                 </div>
-                <div className="divide-y divide-zinc-800/70">
+                <div className="divide-y divide-white/5">
                   {lotes.length === 0 ? (
                     <EmptyState
                       title="Sin lotes generados"
                       description="Genera un lote en PDF Media Carta o ESC/POS desde los botones superiores."
                     />
                   ) : (
-                    lotes.map((l) => (
-                      <button
-                        key={l.id}
-                        type="button"
-                        onClick={() => void apiEtapa4.obtenerLoteDetalle(l.id).then(setLoteDetalle)}
-                        className={`w-full text-left px-4 py-3 flex items-center justify-between gap-2 ${
-                          loteDetalle?.lote.id === l.id
-                            ? "bg-emerald-500/10 border-l-2 border-l-emerald-400"
-                            : "hover:bg-zinc-800/50"
-                        }`}
-                      >
-                        <div>
-                          <div className="font-mono text-xs text-zinc-100">
-                            Lote #{l.id} · {l.formato}
-                          </div>
-                          <div className="text-[11px] text-zinc-400">
-                            Avance: {l.ultimo_indice_impreso}/{l.total_recibos} recibo(s)
-                          </div>
-                        </div>
-                        <span
-                          className={badgeClass(
-                            l.estado === "COMPLETADO"
-                              ? "emerald"
-                              : l.estado === "INTERRUMPIDO"
-                              ? "red"
-                              : "neutral"
-                          )}
+                    lotes.map((l) => {
+                      const pct =
+                        l.total_recibos > 0
+                          ? Math.round((l.ultimo_indice_impreso / l.total_recibos) * 100)
+                          : 0;
+                      const isSel = loteDetalle?.lote.id === l.id;
+                      return (
+                        <button
+                          key={l.id}
+                          type="button"
+                          onClick={() => void apiEtapa4.obtenerLoteDetalle(l.id).then(setLoteDetalle)}
+                          className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition ${
+                            isSel
+                              ? "bg-indigo-500/12 border-l-2 border-l-indigo-500"
+                              : "hover:bg-[#18181B]/70"
+                          }`}
                         >
-                          {l.estado}
-                        </span>
-                      </button>
-                    ))
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex items-center gap-2 text-xs font-medium text-[#FAFAFA] tabular-nums">
+                              <span>Lote #{l.id}</span>
+                              <span className="text-[#A1A1AA] font-mono text-[11px]">
+                                {l.formato}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-1.5 rounded-full bg-[#18181B] overflow-hidden">
+                                <div
+                                  className={`h-full ${
+                                    l.estado === "INTERRUMPIDO"
+                                      ? "bg-red-500"
+                                      : l.estado === "COMPLETADO"
+                                      ? "bg-emerald-500"
+                                      : "bg-indigo-500"
+                                  }`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] text-[#A1A1AA] tabular-nums shrink-0">
+                                {l.ultimo_indice_impreso}/{l.total_recibos}
+                              </span>
+                            </div>
+                          </div>
+                          <StatusBadge
+                            tone={
+                              l.estado === "COMPLETADO"
+                                ? "emerald"
+                                : l.estado === "INTERRUMPIDO"
+                                ? "red"
+                                : l.estado === "EN_PROCESO"
+                                ? "indigo"
+                                : "neutral"
+                            }
+                          >
+                            {l.estado}
+                          </StatusBadge>
+                        </button>
+                      );
+                    })
                   )}
                 </div>
               </section>
 
-              <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
+              <section className={`${cardClass("overflow-hidden")} lg:col-span-7`}>
                 {!loteDetalle ? (
                   <EmptyState
                     title="Selecciona un lote"
@@ -855,14 +1052,14 @@ export function RecibosImpresionView({ sucursales }: Props) {
                   />
                 ) : (
                   <div>
-                    <div className="px-4 py-3 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2 bg-zinc-950/40">
+                    <div className="px-4 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#18181B]/60">
                       <div>
-                        <h3 className="text-sm font-semibold text-zinc-100">
-                          Lote #{loteDetalle.lote.id} ({loteDetalle.lote.formato})
+                        <h3 className="text-sm font-semibold text-[#FAFAFA] tabular-nums">
+                          Lote #{loteDetalle.lote.id} · {loteDetalle.lote.formato}
                         </h3>
-                        <p className="text-xs text-zinc-400">
+                        <p className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
                           Impresos: {loteDetalle.lote.ultimo_indice_impreso} de{" "}
-                          {loteDetalle.lote.total_recibos}
+                          {loteDetalle.lote.total_recibos} recibo(s)
                         </p>
                       </div>
                       {loteDetalle.lote.ultimo_indice_impreso < loteDetalle.lote.total_recibos && (
@@ -875,51 +1072,60 @@ export function RecibosImpresionView({ sucursales }: Props) {
                               loteDetalle.lote.ultimo_indice_impreso + 1
                             )
                           }
-                          className={btnClass("warning")}
+                          className={btnClass("warning", "sm")}
                         >
+                          <RotateCcw className="w-3.5 h-3.5" />
                           Reanudar desde #{loteDetalle.lote.ultimo_indice_impreso + 1}
                         </button>
                       )}
                     </div>
 
-                    <div className="overflow-x-auto max-h-[56vh] overflow-y-auto">
+                    <div className="overflow-x-auto max-h-[58vh] overflow-y-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                        <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
                           <tr>
-                            <th className="px-3 py-2">#</th>
-                            <th className="px-3 py-2">Empleado</th>
-                            <th className="px-3 py-2 text-right">Neto</th>
-                            <th className="px-3 py-2">Estado</th>
-                            <th className="px-3 py-2 text-right">Recuperación</th>
+                            <th className="px-3.5 py-2.5">#</th>
+                            <th className="px-3.5 py-2.5">Empleado</th>
+                            <th className="px-3.5 py-2.5">Pago</th>
+                            <th className="px-3.5 py-2.5 text-right">Neto</th>
+                            <th className="px-3.5 py-2.5">Estado</th>
+                            <th className="px-3.5 py-2.5 text-right">Recuperación</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-zinc-800/70">
+                        <tbody className="divide-y divide-white/5">
                           {loteDetalle.items.map((it) => (
-                            <tr key={it.id}>
-                              <td className="px-3 py-2 font-mono text-zinc-400">{it.orden}</td>
-                              <td className="px-3 py-2">
-                                <span className="font-mono text-emerald-300">
-                                  {it.numero_empleado}
-                                </span>{" "}
-                                {it.nombre_completo}
+                            <tr key={it.id} className="hover:bg-[#18181B]/50">
+                              <td className="px-3.5 py-2.5 font-mono text-[#A1A1AA] tabular-nums">
+                                {it.orden}
                               </td>
-                              <td className="px-3 py-2 text-right font-mono">
+                              <td className="px-3.5 py-2.5">
+                                <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                                  {it.numero_empleado}
+                                </span>
+                                <span className="text-[#FAFAFA]">{it.nombre_completo}</span>
+                              </td>
+                              <td className="px-3.5 py-2.5">
+                                <StatusBadge tone={schemeBadgeTone(it.esquema_pago_usado)}>
+                                  {it.esquema_pago_usado}
+                                </StatusBadge>
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
                                 {formatCentavos(it.neto_centavos)}
                               </td>
-                              <td className="px-3 py-2 font-mono">
-                                <span
-                                  className={badgeClass(
+                              <td className="px-3.5 py-2.5">
+                                <StatusBadge
+                                  tone={
                                     it.estado === "IMPRESO"
                                       ? "emerald"
                                       : it.estado === "ERROR"
                                       ? "red"
                                       : "amber"
-                                  )}
+                                  }
                                 >
                                   {it.estado}
-                                </span>
+                                </StatusBadge>
                               </td>
-                              <td className="px-3 py-2 text-right">
+                              <td className="px-3.5 py-2.5 text-right">
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -931,7 +1137,8 @@ export function RecibosImpresionView({ sucursales }: Props) {
                                   }
                                   className={btnClass("secondary", "sm")}
                                 >
-                                  Atasco aquí (#{it.orden})
+                                  <AlertTriangle className="w-3 h-3 text-amber-400" />
+                                  Atasco (#{it.orden})
                                 </button>
                               </td>
                             </tr>
@@ -973,9 +1180,91 @@ export function RecibosImpresionView({ sucursales }: Props) {
       <ShortcutBar
         items={[
           { key: "↑ ↓", label: "Cambiar recibo en revisión" },
-          { key: "Enter", label: "Aplicar ajuste" },
+          { key: "Esc", label: "Cerrar panel lateral" },
         ]}
       />
+
+      {/* SlideDrawer para Agregar Ajuste Auditado */}
+      <SlideDrawer
+        open={drawerAjusteOpen && Boolean(reciboDetalle) && !reciboDetalle?.recibo.congelado}
+        title="Agregar Ajuste Auditado"
+        subtitle={
+          reciboDetalle
+            ? `${reciboDetalle.recibo.numero_empleado} — ${reciboDetalle.recibo.nombre_completo}`
+            : undefined
+        }
+        onClose={() => setDrawerAjusteOpen(false)}
+      >
+        <form onSubmit={(e) => void handleAgregarAjuste(e)} className="space-y-4">
+          <div className="rounded-lg bg-[#18181B] border border-white/10 p-3 text-xs text-[#A1A1AA]">
+            Regla de auditoría (Candado 4): nunca se sobrescribe el neto directo; cada ajuste crea
+            una partida trazable con motivo obligatorio y recalcula Tarjeta vs. Efectivo.
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[#FAFAFA]">Naturaleza</label>
+            <select
+              value={ajNat}
+              onChange={(e) => setAjNat(e.target.value as "PERCEPCION" | "DEDUCCION")}
+              className={selectClass("w-full")}
+            >
+              <option value="PERCEPCION">PERCEPCION (+)</option>
+              <option value="DEDUCCION">DEDUCCION (-)</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[#FAFAFA]">Concepto del ajuste</label>
+            <input
+              type="text"
+              required
+              value={ajConcepto}
+              onChange={(e) => setAjConcepto(e.target.value)}
+              placeholder="Ej. Bono puntualidad extraordinario"
+              className={inputClass("w-full")}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[#FAFAFA]">Monto ($ MXN)</label>
+            <input
+              type="text"
+              required
+              value={ajMontoStr}
+              onChange={(e) => setAjMontoStr(e.target.value)}
+              placeholder="0.00"
+              className={inputClass("w-full font-mono tabular-nums")}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[#FAFAFA]">
+              Motivo obligatorio para bitácora
+            </label>
+            <textarea
+              required
+              rows={3}
+              value={ajMotivo}
+              onChange={(e) => setAjMotivo(e.target.value)}
+              placeholder="Describe la razón del ajuste autorizado..."
+              className={inputClass("w-full resize-none")}
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => setDrawerAjusteOpen(false)}
+              className={btnClass("secondary")}
+            >
+              Cancelar
+            </button>
+            <button type="submit" disabled={busy} className={btnClass("primary")}>
+              Aplicar Ajuste Auditado
+            </button>
+          </div>
+        </form>
+      </SlideDrawer>
 
       <ConfirmDialog
         open={eliminarPartidaId !== null}
