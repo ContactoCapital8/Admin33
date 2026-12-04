@@ -115,5 +115,8 @@
   - Reconstruidos [PrenominaView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/PrenominaView.tsx) y [AuditorExcelView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/AuditorExcelView.tsx) con Dark Precision 2026 (`#09090B`/`#111114`/`#18181B`, `border-white/10`, acento `indigo-500`, `tabular-nums`, iconos `lucide-react` y `StatusBadge`).
   - Movido el desglose matemático de recibos en `PrenominaView` a `SlideDrawer` para dar amplitud a las tablas de recibos y alertas; agregadas métricas KPI de coincidencia y filas analizadas en `AuditorExcelView`.
   - Validado `npm run build`, `cargo check --all-targets` y `cargo test` (17/17 aprobadas) sin tocar `src-tauri/`.
-- [ ] **Fase 4 — Préstamos y Vales (`PrestamosView`)**
+- [x] **Fase 4 — Préstamos y Vales (`PrestamosView`):**
+  - Reconstruido [PrestamosView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/PrestamosView.tsx) con Dark Precision 2026 (`#111114`/`#18181B`, `border-white/10`, acento `indigo-500`, `tabular-nums`, iconos `lucide-react` y `StatusBadge`).
+  - Añadidas barras KPI de cartera filtrada, barra de progreso visual de saldo pagado vs. pendiente dentro de cada fila del catálogo de préstamos, y formulario de creación en `SlideDrawer` (`Ctrl+N`).
+  - Validado `npm run build`, `cargo check --all-targets` y `cargo test` (17/17 aprobadas) sin tocar `src-tauri/`.
 - [ ] **Fase 5 — Empleados, Incidencias, Sucursales y Seguridad (`EmpleadosView`, `IncidenciasView`, `SucursalesView`, `SeguridadView`)**

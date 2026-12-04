@@ -1,4 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  Pause,
+  PauseCircle,
+  Play,
+  Plus,
+  Search,
+  Wallet,
+} from "lucide-react";
 import { api } from "../api/nucleo";
 import { apiEtapa2 } from "../api/etapa2";
 import type {
@@ -16,14 +27,16 @@ import {
 } from "../types/nucleo";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { EmpleadoCombobox } from "./ui/EmpleadoCombobox";
+import { SlideDrawer } from "./ui/SlideDrawer";
 import {
-  badgeClass,
   btnClass,
+  cardClass,
   EmptyState,
   inputClass,
   LoadingBlock,
   selectClass,
   ShortcutBar,
+  StatusBadge,
 } from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
@@ -110,6 +123,22 @@ export function PrestamosView() {
     );
   }, [prestamos, busqueda]);
 
+  const resumenCartera = useMemo(() => {
+    let totalOtorgado = 0;
+    let totalPendiente = 0;
+    let totalAbonado = 0;
+    let activosCount = 0;
+    let pausadosCount = 0;
+    for (const p of filtrados) {
+      totalOtorgado += p.monto_total_centavos;
+      totalPendiente += p.saldo_pendiente_centavos;
+      totalAbonado += p.total_abonado_centavos;
+      if (p.estado === "ACTIVO") activosCount += 1;
+      if (p.estado === "PAUSADO") pausadosCount += 1;
+    }
+    return { totalOtorgado, totalPendiente, totalAbonado, activosCount, pausadosCount };
+  }, [filtrados]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (pausaTarget !== null) return;
@@ -118,6 +147,7 @@ export function PrestamosView() {
         setShowNuevo((v) => !v);
         return;
       }
+      if (showNuevo) return;
       const target = e.target;
       const editable =
         target instanceof HTMLElement &&
@@ -141,7 +171,7 @@ export function PrestamosView() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [filtrados, selectedId, pausaTarget]);
+  }, [filtrados, selectedId, pausaTarget, showNuevo]);
 
   const ejecutarPausaReanudacion = async (p: PrestamoResumen, motivo: string) => {
     const esPausado = p.estado === "PAUSADO";
@@ -226,20 +256,67 @@ export function PrestamosView() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 flex flex-wrap items-center justify-between gap-3">
+      {/* Barra KPI resumen cartera filtrada */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className={cardClass("p-3.5")}>
+          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+            <span>Saldo Pendiente Cartera</span>
+            <Wallet className="w-3.5 h-3.5 text-amber-400" />
+          </div>
+          <div className="text-lg font-semibold text-amber-300 tabular-nums mt-1">
+            {formatCentavos(resumenCartera.totalPendiente)}
+          </div>
+        </div>
+        <div className={cardClass("p-3.5")}>
+          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+            <span>Capital Recuperado</span>
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+          </div>
+          <div className="text-lg font-semibold text-emerald-300 tabular-nums mt-1">
+            {formatCentavos(resumenCartera.totalAbonado)}
+          </div>
+        </div>
+        <div className={cardClass("p-3.5")}>
+          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+            <span>Total Otorgado (filtro)</span>
+            <Banknote className="w-3.5 h-3.5 text-indigo-400" />
+          </div>
+          <div className="text-lg font-semibold text-[#FAFAFA] tabular-nums mt-1">
+            {formatCentavos(resumenCartera.totalOtorgado)}
+          </div>
+        </div>
+        <div className={cardClass("p-3.5")}>
+          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+            <span>Folios Activos / Pausados</span>
+            <PauseCircle className="w-3.5 h-3.5 text-zinc-400" />
+          </div>
+          <div className="text-lg font-semibold text-[#FAFAFA] tabular-nums mt-1">
+            {resumenCartera.activosCount}{" "}
+            <span className="text-xs font-normal text-[#A1A1AA]">
+              activos · {resumenCartera.pausadosCount} pausados
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Barra de búsqueda, filtro y botón de creación */}
+      <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <input
-            ref={searchRef}
-            type="text"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por folio o empleado (/ o Ctrl+F)..."
-            className={inputClass("sm:w-72")}
-          />
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchRef}
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por folio o empleado (/ o Ctrl+F)..."
+              className={inputClass("sm:w-72 pl-8 text-xs")}
+            />
+          </div>
           <select
             value={filtroEstado}
             onChange={(e) => setFiltroEstado(e.target.value)}
-            className={selectClass("font-mono text-xs")}
+            className={selectClass("text-xs")}
           >
             <option value="TODOS">Todos los estados</option>
             <option value="ACTIVO">ACTIVO</option>
@@ -251,34 +328,26 @@ export function PrestamosView() {
 
         <button
           type="button"
-          onClick={() => setShowNuevo((v) => !v)}
-          className={btnClass(showNuevo ? "secondary" : "primary")}
+          onClick={() => setShowNuevo(true)}
+          className={btnClass("primary")}
         >
-          {showNuevo ? "Cerrar Formulario" : "+ Nuevo Préstamo / Vale (Ctrl+N)"}
+          <Plus className="w-4 h-4" />
+          Nuevo Préstamo / Vale (Ctrl+N)
         </button>
       </div>
 
-      {showNuevo && (
-        <NuevoPrestamoForm
-          empleados={empleados}
-          onCreated={async (p) => {
-            setShowNuevo(false);
-            await cargarPrestamos();
-            setSelectedId(p.id);
-            notifySuccess(
-              `Folio ${p.folio} otorgado por ${formatCentavos(p.monto_total_centavos)}.`
-            );
-          }}
-        />
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden flex flex-col max-h-[66vh]">
-          <div className="px-4 py-2.5 border-b border-zinc-800 flex justify-between text-xs text-zinc-400">
-            <span>{loading ? "Cargando..." : `${filtrados.length} préstamo(s) / vale(s)`}</span>
-            <span className="font-mono">↑ ↓ navegar</span>
+      {/* Vista dividida principal */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <section
+          className={`${cardClass("overflow-hidden flex flex-col max-h-[68vh]")} lg:col-span-5`}
+        >
+          <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 flex justify-between text-xs text-[#A1A1AA]">
+            <span className="tabular-nums">
+              {loading ? "Cargando..." : `${filtrados.length} préstamo(s) / vale(s)`}
+            </span>
+            <span className="font-mono text-[11px]">↑ ↓ navegar</span>
           </div>
-          <div className="divide-y divide-zinc-800/70 overflow-y-auto flex-1">
+          <div className="divide-y divide-white/5 overflow-y-auto flex-1">
             {loading && prestamos.length === 0 ? (
               <LoadingBlock text="Cargando cartera de préstamos..." />
             ) : filtrados.length === 0 ? (
@@ -291,13 +360,20 @@ export function PrestamosView() {
                     onClick={() => setShowNuevo(true)}
                     className={btnClass("primary", "sm")}
                   >
-                    + Nuevo Préstamo / Vale
+                    <Plus className="w-3.5 h-3.5" />
+                    Nuevo Préstamo / Vale
                   </button>
                 }
               />
             ) : (
               filtrados.map((p) => {
                 const selected = p.id === selectedId;
+                const rowPct = Math.min(
+                  100,
+                  Math.round(
+                    (p.total_abonado_centavos * 100) / Math.max(1, p.monto_total_centavos)
+                  )
+                );
                 return (
                   <button
                     key={p.id}
@@ -306,29 +382,56 @@ export function PrestamosView() {
                     }}
                     type="button"
                     onClick={() => setSelectedId(p.id)}
-                    className={`w-full text-left px-4 py-3 transition flex items-start justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400 ${
+                    className={`w-full text-left px-4 py-3 transition space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                       selected
-                        ? "bg-emerald-500/12 border-l-2 border-l-emerald-400"
-                        : "hover:bg-zinc-800/50"
+                        ? "bg-indigo-500/12 border-l-2 border-l-indigo-500"
+                        : "hover:bg-[#18181B]/70"
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-emerald-300">{p.folio}</span>
-                        <span className={badgeClass("neutral")}>{p.tipo}</span>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs text-indigo-400 tabular-nums">
+                            {p.folio}
+                          </span>
+                          <StatusBadge tone="neutral">{p.tipo}</StatusBadge>
+                        </div>
+                        <div className="text-sm font-medium text-[#FAFAFA] mt-1 truncate">
+                          <span className="text-[#A1A1AA] font-mono text-xs mr-1.5 tabular-nums">
+                            {p.numero_empleado}
+                          </span>
+                          {p.nombre_completo}
+                        </div>
                       </div>
-                      <div className="text-sm font-medium text-zinc-100 mt-0.5 truncate">
-                        {p.numero_empleado} — {p.nombre_completo}
-                      </div>
-                      <div className="text-xs text-zinc-400">
-                        Abono periódico: {formatCentavos(p.abono_periodico_centavos)}
+                      <div className="text-right shrink-0 space-y-1">
+                        <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums">
+                          {formatCentavos(p.saldo_pendiente_centavos)}
+                        </div>
+                        <EstadoPrestamoBadge estado={p.estado} />
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="font-mono text-sm font-semibold text-zinc-100">
-                        {formatCentavos(p.saldo_pendiente_centavos)}
+
+                    {/* Micro-visualización de progreso pagado vs pendiente dentro de la fila */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] text-[#A1A1AA] tabular-nums">
+                        <span>
+                          Pagado {formatCentavos(p.total_abonado_centavos)} de{" "}
+                          {formatCentavos(p.monto_total_centavos)}
+                        </span>
+                        <span className="text-[#FAFAFA] font-medium">{rowPct}%</span>
                       </div>
-                      <EstadoPrestamoBadge estado={p.estado} />
+                      <div className="h-1.5 w-full rounded-full bg-[#18181B] overflow-hidden">
+                        <div
+                          className={`h-full transition-all ${
+                            p.estado === "LIQUIDADO"
+                              ? "bg-emerald-500"
+                              : p.estado === "PAUSADO"
+                              ? "bg-amber-500"
+                              : "bg-indigo-500"
+                          }`}
+                          style={{ width: `${rowPct}%` }}
+                        />
+                      </div>
                     </div>
                   </button>
                 );
@@ -337,7 +440,7 @@ export function PrestamosView() {
           </div>
         </section>
 
-        <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
+        <section className={`${cardClass("overflow-hidden")} lg:col-span-7`}>
           {!estadoCuenta ? (
             <EmptyState
               title="Ningún préstamo seleccionado"
@@ -345,21 +448,26 @@ export function PrestamosView() {
             />
           ) : (
             <div className="p-5 space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-sm text-emerald-300">
+                    <span className="font-mono text-sm text-indigo-400 tabular-nums">
                       {estadoCuenta.prestamo.folio}
                     </span>
+                    <StatusBadge tone="neutral">{estadoCuenta.prestamo.tipo}</StatusBadge>
                     <EstadoPrestamoBadge estado={estadoCuenta.prestamo.estado} />
                   </div>
-                  <h2 className="text-base font-semibold text-zinc-100 mt-1">
-                    {estadoCuenta.prestamo.numero_empleado} —{" "}
+                  <h2 className="text-base font-semibold text-[#FAFAFA] mt-1.5">
+                    <span className="font-mono text-sm text-[#A1A1AA] mr-2 tabular-nums">
+                      {estadoCuenta.prestamo.numero_empleado}
+                    </span>
                     {estadoCuenta.prestamo.nombre_completo}
                   </h2>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-[#A1A1AA] mt-0.5 tabular-nums">
                     {estadoCuenta.prestamo.sucursal_nombre} · Otorgado:{" "}
-                    <span className="font-mono">{estadoCuenta.prestamo.fecha_otorgamiento}</span>
+                    <span className="font-mono text-[#FAFAFA]">
+                      {estadoCuenta.prestamo.fecha_otorgamiento}
+                    </span>
                     {estadoCuenta.prestamo.motivo_estado &&
                       ` · ${estadoCuenta.prestamo.motivo_estado}`}
                   </p>
@@ -375,26 +483,39 @@ export function PrestamosView() {
                       "sm"
                     )}
                   >
-                    {estadoCuenta.prestamo.estado === "ACTIVO"
-                      ? "Pausar Abono Automático"
-                      : "Reanudar Abono Automático"}
+                    {estadoCuenta.prestamo.estado === "ACTIVO" ? (
+                      <>
+                        <Pause className="w-3.5 h-3.5" />
+                        Pausar Abono Automático
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5" />
+                        Reanudar Abono Automático
+                      </>
+                    )}
                   </button>
                 )}
               </div>
 
               {/* Barra de amortización */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-[11px] font-mono text-zinc-400">
-                  <span>Progreso de amortización: {progresoPct}%</span>
+                <div className="flex justify-between text-xs text-[#A1A1AA] tabular-nums">
+                  <span>
+                    Progreso de amortización:{" "}
+                    <strong className="text-[#FAFAFA]">{progresoPct}%</strong>
+                  </span>
                   <span>
                     {periodosRestantes > 0
                       ? `≈ ${periodosRestantes} periodo(s) restante(s)`
                       : "Liquidado"}
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-zinc-950 border border-zinc-800 overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-[#18181B] border border-white/10 overflow-hidden">
                   <div
-                    className="h-full bg-emerald-500 transition-all"
+                    className={`h-full transition-all duration-300 ${
+                      progresoPct >= 100 ? "bg-emerald-500" : "bg-indigo-500"
+                    }`}
                     style={{ width: `${progresoPct}%` }}
                   />
                 </div>
@@ -425,10 +546,11 @@ export function PrestamosView() {
                 estadoCuenta.prestamo.estado !== "CANCELADO" && (
                   <form
                     onSubmit={(e) => void handleRegistrarAbono(e)}
-                    className="rounded border border-zinc-800 bg-zinc-950/50 p-4 space-y-3"
+                    className="rounded-lg border border-white/10 bg-[#18181B]/70 p-4 space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#FAFAFA] flex items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5 text-indigo-400" />
                         {estadoCuenta.prestamo.estado === "CONGELADO_BAJA"
                           ? "Registrar Liquidación por Baja"
                           : "Registrar Abono Directo en Caja"}
@@ -442,8 +564,10 @@ export function PrestamosView() {
                         }
                         className={btnClass("secondary", "sm")}
                       >
-                        Llenar saldo total (
-                        {formatCentavos(estadoCuenta.prestamo.saldo_pendiente_centavos)})
+                        <span className="tabular-nums">
+                          Llenar saldo total (
+                          {formatCentavos(estadoCuenta.prestamo.saldo_pendiente_centavos)})
+                        </span>
                       </button>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -455,7 +579,9 @@ export function PrestamosView() {
                           onChange={(e) => setAbonoMontoPesos(e.target.value)}
                           placeholder="Monto $"
                           className={inputClass(
-                            `font-mono ${abonoExcedeSaldo ? "border-red-500" : ""}`
+                            `w-full font-mono tabular-nums ${
+                              abonoExcedeSaldo ? "border-red-500" : ""
+                            }`
                           )}
                         />
                         {abonoExcedeSaldo && (
@@ -469,14 +595,14 @@ export function PrestamosView() {
                         required
                         value={abonoFecha}
                         onChange={(e) => setAbonoFecha(e.target.value)}
-                        className={inputClass("font-mono text-xs")}
+                        className={inputClass("w-full font-mono text-xs tabular-nums")}
                       />
                       <input
                         type="text"
                         value={abonoNotas}
                         onChange={(e) => setAbonoNotas(e.target.value)}
                         placeholder="Notas / referencia..."
-                        className={`sm:col-span-2 ${inputClass()}`}
+                        className={`sm:col-span-2 ${inputClass("w-full")}`}
                       />
                     </div>
                     <div className="flex justify-end">
@@ -491,40 +617,54 @@ export function PrestamosView() {
                   </form>
                 )}
 
-              <div className="overflow-x-auto rounded border border-zinc-800 max-h-60 overflow-y-auto">
+              <div className="overflow-x-auto rounded-lg border border-white/10 max-h-60 overflow-y-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                  <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
                     <tr>
-                      <th className="px-3 py-2">Fecha</th>
-                      <th className="px-3 py-2">Origen</th>
-                      <th className="px-3 py-2 text-right">Saldo Ant.</th>
-                      <th className="px-3 py-2 text-right">Abono</th>
-                      <th className="px-3 py-2 text-right">Saldo Nuevo</th>
-                      <th className="px-3 py-2">Notas</th>
+                      <th className="px-3.5 py-2.5">Fecha</th>
+                      <th className="px-3.5 py-2.5">Origen</th>
+                      <th className="px-3.5 py-2.5 text-right">Saldo Ant.</th>
+                      <th className="px-3.5 py-2.5 text-right">Abono</th>
+                      <th className="px-3.5 py-2.5 text-right">Saldo Nuevo</th>
+                      <th className="px-3.5 py-2.5">Notas</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-800/70">
+                  <tbody className="divide-y divide-white/5">
                     {estadoCuenta.abonos.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-3 py-6 text-center text-zinc-500">
+                        <td colSpan={6} className="px-3.5 py-6 text-center text-[#A1A1AA]">
                           Aún no se registran abonos para este folio.
                         </td>
                       </tr>
                     ) : (
                       estadoCuenta.abonos.map((a) => (
-                        <tr key={a.id}>
-                          <td className="px-3 py-2 font-mono text-zinc-300">{a.fecha_abono}</td>
-                          <td className="px-3 py-2 font-mono text-zinc-300">{a.origen}</td>
-                          <td className="px-3 py-2 text-right font-mono text-zinc-400">
+                        <tr key={a.id} className="hover:bg-[#18181B]/50">
+                          <td className="px-3.5 py-2.5 font-mono text-[#FAFAFA] tabular-nums">
+                            {a.fecha_abono}
+                          </td>
+                          <td className="px-3.5 py-2.5">
+                            <StatusBadge
+                              tone={
+                                a.origen === "NOMINA"
+                                  ? "indigo"
+                                  : a.origen === "LIQUIDACION_BAJA"
+                                  ? "amber"
+                                  : "emerald"
+                              }
+                            >
+                              {a.origen}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
                             {formatCentavos(a.saldo_anterior_centavos)}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-emerald-300">
+                          <td className="px-3.5 py-2.5 text-right text-emerald-300 font-medium tabular-nums">
                             -{formatCentavos(a.monto_centavos)}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-zinc-100">
+                          <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] font-medium tabular-nums">
                             {formatCentavos(a.saldo_nuevo_centavos)}
                           </td>
-                          <td className="px-3 py-2 text-zinc-400">{a.notas || "—"}</td>
+                          <td className="px-3.5 py-2.5 text-[#A1A1AA]">{a.notas || "—"}</td>
                         </tr>
                       ))
                     )}
@@ -543,6 +683,27 @@ export function PrestamosView() {
           { key: "Ctrl+N", label: "Nuevo préstamo / vale" },
         ]}
       />
+
+      {/* SlideDrawer para Otorgar Nuevo Préstamo / Vale */}
+      <SlideDrawer
+        open={showNuevo}
+        title="Otorgar Nuevo Préstamo / Vale"
+        subtitle="El abono periódico se descontará automáticamente en pre-nómina mientras esté ACTIVO."
+        onClose={() => setShowNuevo(false)}
+      >
+        <NuevoPrestamoForm
+          empleados={empleados}
+          onCancel={() => setShowNuevo(false)}
+          onCreated={async (p) => {
+            setShowNuevo(false);
+            await cargarPrestamos();
+            setSelectedId(p.id);
+            notifySuccess(
+              `Folio ${p.folio} otorgado por ${formatCentavos(p.monto_total_centavos)}.`
+            );
+          }}
+        />
+      </SlideDrawer>
 
       <ConfirmDialog
         open={pausaTarget !== null}
@@ -582,7 +743,7 @@ function EstadoPrestamoBadge({ estado }: { estado: EstadoPrestamo }) {
     LIQUIDADO: "neutral",
     CANCELADO: "neutral",
   };
-  return <span className={badgeClass(tone[estado])}>{estado}</span>;
+  return <StatusBadge tone={tone[estado]}>{estado}</StatusBadge>;
 }
 
 function MetricBox({
@@ -599,20 +760,22 @@ function MetricBox({
       ? "text-emerald-300"
       : accent === "amber"
       ? "text-amber-300"
-      : "text-zinc-100";
+      : "text-[#FAFAFA]";
   return (
-    <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3">
-      <div className="text-[11px] text-zinc-400">{label}</div>
-      <div className={`text-sm font-mono font-semibold mt-0.5 ${color}`}>{value}</div>
+    <div className="rounded-lg border border-white/10 bg-[#18181B] p-3">
+      <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">{label}</div>
+      <div className={`text-sm font-semibold mt-1 tabular-nums ${color}`}>{value}</div>
     </div>
   );
 }
 
 function NuevoPrestamoForm({
   empleados,
+  onCancel,
   onCreated,
 }: {
   empleados: EmpleadoResumen[];
+  onCancel: () => void;
   onCreated: (p: PrestamoResumen) => Promise<void>;
 }) {
   const [empleadoId, setEmpleadoId] = useState<number>(empleados[0]?.id ?? 0);
@@ -661,72 +824,97 @@ function NuevoPrestamoForm({
   };
 
   return (
-    <form
-      onSubmit={(e) => void handleSubmit(e)}
-      className="rounded-lg border border-emerald-500/30 bg-zinc-900/80 p-4 space-y-3"
-    >
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
-        Otorgar Nuevo Préstamo / Vale / Anticipo
-      </h3>
-      <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
-        <div className="sm:col-span-2">
-          <EmpleadoCombobox empleados={empleados} value={empleadoId} onChange={setEmpleadoId} />
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-[#FAFAFA]">Empleado</label>
+        <EmpleadoCombobox empleados={empleados} value={empleadoId} onChange={setEmpleadoId} />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Tipo</label>
+          <select
+            value={tipo}
+            onChange={(e) => setTipo(e.target.value as TipoPrestamo)}
+            className={selectClass("w-full")}
+          >
+            <option value="PRESTAMO">PRESTAMO</option>
+            <option value="VALE">VALE</option>
+            <option value="ANTICIPO">ANTICIPO</option>
+          </select>
         </div>
-        <select
-          value={tipo}
-          onChange={(e) => setTipo(e.target.value as TipoPrestamo)}
-          className={selectClass("font-mono text-xs")}
-        >
-          <option value="PRESTAMO">PRESTAMO</option>
-          <option value="VALE">VALE</option>
-          <option value="ANTICIPO">ANTICIPO</option>
-        </select>
-        <input
-          type="text"
-          required
-          value={montoPesos}
-          onChange={(e) => setMontoPesos(e.target.value)}
-          placeholder="Monto Total $"
-          className={inputClass("font-mono")}
-        />
-        <div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Fecha otorgamiento</label>
+          <input
+            type="date"
+            required
+            value={fecha}
+            onChange={(e) => setFecha(e.target.value)}
+            className={inputClass("w-full font-mono text-xs tabular-nums")}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Monto Total ($ MXN)</label>
+          <input
+            type="text"
+            required
+            value={montoPesos}
+            onChange={(e) => setMontoPesos(e.target.value)}
+            placeholder="0.00"
+            className={inputClass("w-full font-mono tabular-nums")}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[#FAFAFA]">Abono / Periodo ($ MXN)</label>
           <input
             type="text"
             required
             value={abonoPesos}
             onChange={(e) => setAbonoPesos(e.target.value)}
-            placeholder="Abono/Periodo $"
-            className={inputClass(`font-mono ${abonoMayorQueTotal ? "border-red-500" : ""}`)}
+            placeholder="0.00"
+            className={inputClass(
+              `w-full font-mono tabular-nums ${abonoMayorQueTotal ? "border-red-500" : ""}`
+            )}
           />
           {abonoMayorQueTotal && (
-            <p className="text-[10px] text-red-300 mt-0.5">No debe exceder el total</p>
+            <p className="text-[11px] text-red-300">No debe exceder el total</p>
           )}
         </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-[#FAFAFA]">
+          Folio opcional (automático si queda vacío)
+        </label>
         <input
-          type="date"
-          required
-          value={fecha}
-          onChange={(e) => setFecha(e.target.value)}
-          className={inputClass("font-mono text-xs")}
+          type="text"
+          value={folio}
+          onChange={(e) => setFolio(e.target.value)}
+          placeholder="Ej. PR-2026-01"
+          className={inputClass("w-full font-mono uppercase text-xs")}
         />
       </div>
-      <div className="flex flex-wrap gap-3 items-center justify-between">
-        <div className="flex flex-1 gap-3 min-w-[260px]">
-          <input
-            type="text"
-            value={folio}
-            onChange={(e) => setFolio(e.target.value)}
-            placeholder="Folio opcional (automático si vacío)"
-            className={`w-56 ${inputClass("font-mono uppercase text-xs")}`}
-          />
-          <input
-            type="text"
-            value={notas}
-            onChange={(e) => setNotas(e.target.value)}
-            placeholder="Motivo / notas..."
-            className={`flex-1 ${inputClass()}`}
-          />
-        </div>
+
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-[#FAFAFA]">Motivo / notas</label>
+        <textarea
+          rows={3}
+          value={notas}
+          onChange={(e) => setNotas(e.target.value)}
+          placeholder="Observaciones o motivo del préstamo..."
+          className={inputClass("w-full resize-none")}
+        />
+      </div>
+
+      <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+        <button type="button" onClick={onCancel} className={btnClass("secondary")}>
+          Cancelar
+        </button>
         <button
           type="submit"
           disabled={saving || empleados.length === 0 || abonoMayorQueTotal}
