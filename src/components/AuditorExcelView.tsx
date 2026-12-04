@@ -1,11 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertOctagon,
+  CheckCircle2,
+  ClipboardPaste,
+  FileSpreadsheet,
+  History,
+  Upload,
+} from "lucide-react";
 import { apiEtapa2 } from "../api/etapa2";
 import { apiEtapa3 } from "../api/etapa3";
 import type { Periodo } from "../types/etapa2";
-import type { ConciliacionResultado, ConciliacionResumen, HallazgoConciliacion } from "../types/etapa3";
+import type {
+  ConciliacionResultado,
+  ConciliacionResumen,
+  HallazgoConciliacion,
+} from "../types/etapa3";
 import { formatCentavos } from "../types/nucleo";
-import { badgeClass, btnClass, EmptyState, inputClass, selectClass } from "./ui/primitives";
+import {
+  btnClass,
+  cardClass,
+  EmptyState,
+  inputClass,
+  selectClass,
+  StatusBadge,
+} from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
+
+function findingBadgeTone(tipo: HallazgoConciliacion["tipo_hallazgo"]): "red" | "amber" | "indigo" {
+  if (tipo === "PAGO_DOBLE" || tipo === "CAMBIO_SUELDO_NO_AUTORIZADO") return "red";
+  if (tipo === "DIFERENCIA_NETO" || tipo === "OMISION_PRESTAMO") return "amber";
+  return "indigo";
+}
 
 export function AuditorExcelView() {
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
@@ -137,15 +162,28 @@ export function AuditorExcelView() {
     return resultado.hallazgos.filter((h) => h.tipo_hallazgo === filtroTipo);
   }, [resultado, filtroTipo]);
 
+  const coincidenciaPct = useMemo(() => {
+    if (!resultado || resultado.conciliacion.total_filas <= 0) return 100;
+    const ok = Math.max(
+      0,
+      resultado.conciliacion.total_filas - resultado.conciliacion.total_discrepancias
+    );
+    return Math.round((ok / resultado.conciliacion.total_filas) * 100);
+  }, [resultado]);
+
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 flex flex-wrap items-center justify-between gap-3">
+      {/* Barra superior */}
+      <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-zinc-400">Periodo a auditar:</span>
+          <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-indigo-400">
+            <FileSpreadsheet className="w-4 h-4" />
+          </div>
+          <span className="text-xs text-[#A1A1AA]">Periodo a auditar:</span>
           <select
             value={periodoId ?? ""}
             onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
-            className={selectClass("font-mono text-xs")}
+            className={selectClass("text-xs tabular-nums min-w-[230px]")}
           >
             {periodos.length === 0 ? (
               <option value="">Sin periodos</option>
@@ -160,6 +198,7 @@ export function AuditorExcelView() {
         </div>
 
         <label className={`cursor-pointer ${btnClass("primary")}`}>
+          <Upload className="w-4 h-4" />
           {running ? "Auditando..." : "Seleccionar Archivo .xlsx / .xls"}
           <input
             type="file"
@@ -171,9 +210,9 @@ export function AuditorExcelView() {
         </label>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Columna izquierda: Drag & Drop + Pegado + Historial */}
         <div className="lg:col-span-5 space-y-4">
-          {/* Zona Drag & Drop */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -181,31 +220,39 @@ export function AuditorExcelView() {
             }}
             onDragLeave={() => setDragOver(false)}
             onDrop={(e) => void handleDrop(e)}
-            className={`rounded-lg border-2 border-dashed p-4 text-center transition text-xs ${
+            className={`rounded-lg border-2 border-dashed p-5 text-center transition text-xs space-y-1.5 ${
               dragOver
-                ? "border-emerald-400 bg-emerald-500/10 text-emerald-200"
-                : "border-zinc-700 bg-zinc-900/40 text-zinc-400"
+                ? "border-indigo-500 bg-indigo-500/10 text-indigo-200"
+                : "border-white/15 bg-[#111114] text-[#A1A1AA] hover:border-white/25"
             }`}
           >
-            Arrastra y suelta aquí el archivo <span className="font-mono text-zinc-200">.xlsx</span>{" "}
-            / <span className="font-mono text-zinc-200">.xls</span> de contabilidad
+            <Upload className="w-5 h-5 mx-auto text-indigo-400" />
+            <div>
+              Arrastra y suelta aquí el archivo{" "}
+              <span className="font-mono text-[#FAFAFA]">.xlsx</span> /{" "}
+              <span className="font-mono text-[#FAFAFA]">.xls</span> de contabilidad
+            </div>
           </div>
 
           <form
             onSubmit={(e) => void handleAuditarTexto(e)}
-            className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3"
+            className={`${cardClass("p-4")} space-y-3`}
           >
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-100">
-                O pega la tabla de Contadora (Ctrl+V)
-              </h3>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Columnas esperadas:{" "}
-                <span className="font-mono text-zinc-200">
-                  NUMERO | NOMBRE | SUELDO | PRESTAMO | NETO
-                </span>
-              </p>
+            <div className="flex items-start gap-2.5">
+              <ClipboardPaste className="w-4 h-4 text-indigo-400 mt-0.5 shrink-0" />
+              <div>
+                <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                  Pegado directo desde Excel (Ctrl+V)
+                </h3>
+                <p className="text-xs text-[#A1A1AA] mt-0.5">
+                  Columnas esperadas:{" "}
+                  <span className="font-mono text-[#FAFAFA]">
+                    NUMERO | NOMBRE | SUELDO | PRESTAMO | NETO
+                  </span>
+                </p>
+              </div>
             </div>
+
             <textarea
               rows={6}
               value={textoPegado}
@@ -213,8 +260,9 @@ export function AuditorExcelView() {
               placeholder={
                 "NUMERO\tNOMBRE\tSUELDO\tPRESTAMO\tNETO\nEMP-01\tAna Mixta\t4500.00\t400.00\t3800.00"
               }
-              className={inputClass("font-mono text-xs p-3")}
+              className={inputClass("w-full font-mono text-xs p-3 tabular-nums")}
             />
+
             <button
               type="submit"
               disabled={running || periodoId === null || !textoPegado.trim()}
@@ -224,36 +272,43 @@ export function AuditorExcelView() {
             </button>
 
             {historial.length > 0 && (
-              <div className="pt-2 border-t border-zinc-800 space-y-1.5">
-                <div className="text-[11px] uppercase text-zinc-400">Auditorías anteriores</div>
-                <div className="space-y-1 max-h-36 overflow-y-auto">
-                  {historial.map((h) => (
-                    <button
-                      key={h.id}
-                      type="button"
-                      onClick={() => {
-                        setFiltroTipo("TODOS");
-                        void apiEtapa3.obtenerConciliacion(h.id).then(setResultado);
-                      }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded text-xs flex justify-between border ${
-                        resultado?.conciliacion.id === h.id
-                          ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-200"
-                          : "bg-zinc-950/60 border-zinc-800 text-zinc-300 hover:bg-zinc-800"
-                      }`}
-                    >
-                      <span className="truncate">{h.nombre_archivo}</span>
-                      <span className="font-mono shrink-0 ml-2">
-                        {h.total_discrepancias} hallazgo(s)
-                      </span>
-                    </button>
-                  ))}
+              <div className="pt-3 border-t border-white/10 space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                  <History className="w-3.5 h-3.5" />
+                  Auditorías anteriores ({historial.length})
+                </div>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {historial.map((h) => {
+                    const active = resultado?.conciliacion.id === h.id;
+                    return (
+                      <button
+                        key={h.id}
+                        type="button"
+                        onClick={() => {
+                          setFiltroTipo("TODOS");
+                          void apiEtapa3.obtenerConciliacion(h.id).then(setResultado);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-md text-xs flex items-center justify-between gap-2 border transition ${
+                          active
+                            ? "bg-indigo-500/12 border-indigo-500/40 text-[#FAFAFA]"
+                            : "bg-[#18181B]/70 border-white/10 text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+                        }`}
+                      >
+                        <span className="truncate">{h.nombre_archivo}</span>
+                        <StatusBadge tone={h.total_discrepancias === 0 ? "emerald" : "red"}>
+                          <span className="tabular-nums">{h.total_discrepancias} hallazgo(s)</span>
+                        </StatusBadge>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
           </form>
         </div>
 
-        <section className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
+        {/* Columna derecha: Resultado y tabla comparativa */}
+        <section className={`${cardClass("overflow-hidden")} lg:col-span-7`}>
           {!resultado ? (
             <EmptyState
               title="Sin conciliación activa"
@@ -261,35 +316,74 @@ export function AuditorExcelView() {
             />
           ) : (
             <div>
-              <div className="px-4 py-3 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2 bg-zinc-950/40">
+              <div className="px-4 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#18181B]/60">
                 <div>
-                  <h3 className="text-sm font-semibold text-zinc-100">
-                    Resultado: {resultado.conciliacion.nombre_archivo}
+                  <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                    {resultado.conciliacion.nombre_archivo}
                   </h3>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
                     {resultado.conciliacion.total_filas} fila(s) analizadas ·{" "}
-                    {resultado.conciliacion.origen}
+                    <span className="font-mono">{resultado.conciliacion.origen}</span>
                   </p>
                 </div>
-                <span
-                  className={badgeClass(
-                    resultado.conciliacion.total_discrepancias === 0 ? "emerald" : "red"
-                  )}
+                <StatusBadge
+                  tone={resultado.conciliacion.total_discrepancias === 0 ? "emerald" : "red"}
                 >
-                  {resultado.conciliacion.total_discrepancias === 0
-                    ? "SIN DISCREPANCIAS"
-                    : `${resultado.conciliacion.total_discrepancias} DISCREPANCIA(S)`}
-                </span>
+                  {resultado.conciliacion.total_discrepancias === 0 ? (
+                    <span className="inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3" /> SIN DISCREPANCIAS
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <AlertOctagon className="w-3 h-3" />{" "}
+                      {resultado.conciliacion.total_discrepancias} DISCREPANCIA(S)
+                    </span>
+                  )}
+                </StatusBadge>
+              </div>
+
+              {/* Resumen KPI de la conciliación */}
+              <div className="grid grid-cols-3 gap-3 p-4 border-b border-white/10 bg-[#09090B]/40">
+                <div className="rounded-md bg-[#18181B] border border-white/10 px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                    Filas Excel
+                  </div>
+                  <div className="text-base font-semibold text-[#FAFAFA] tabular-nums mt-0.5">
+                    {resultado.conciliacion.total_filas}
+                  </div>
+                </div>
+                <div className="rounded-md bg-[#18181B] border border-white/10 px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                    Hallazgos
+                  </div>
+                  <div
+                    className={`text-base font-semibold tabular-nums mt-0.5 ${
+                      resultado.conciliacion.total_discrepancias === 0
+                        ? "text-emerald-300"
+                        : "text-red-300"
+                    }`}
+                  >
+                    {resultado.conciliacion.total_discrepancias}
+                  </div>
+                </div>
+                <div className="rounded-md bg-[#18181B] border border-white/10 px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                    Coincidencia
+                  </div>
+                  <div className="text-base font-semibold text-indigo-300 tabular-nums mt-0.5">
+                    {coincidenciaPct}%
+                  </div>
+                </div>
               </div>
 
               {resultado.hallazgos.length > 0 && (
-                <div className="px-4 py-2.5 border-b border-zinc-800 flex flex-wrap gap-1.5 bg-zinc-950/20">
+                <div className="px-4 py-2.5 border-b border-white/10 flex flex-wrap gap-1.5 bg-[#18181B]/30">
                   <button
                     type="button"
                     onClick={() => setFiltroTipo("TODOS")}
                     className={btnClass(filtroTipo === "TODOS" ? "primary" : "secondary", "sm")}
                   >
-                    Todos ({resultado.hallazgos.length})
+                    <span className="tabular-nums">Todos ({resultado.hallazgos.length})</span>
                   </button>
                   {Object.entries(conteoPorTipo).map(([tipo, count]) => (
                     <button
@@ -298,13 +392,15 @@ export function AuditorExcelView() {
                       onClick={() => setFiltroTipo(tipo)}
                       className={btnClass(filtroTipo === tipo ? "warning" : "secondary", "sm")}
                     >
-                      {tipo} ({count})
+                      <span className="tabular-nums">
+                        {tipo} ({count})
+                      </span>
                     </button>
                   ))}
                 </div>
               )}
 
-              <div className="overflow-x-auto max-h-[60vh] overflow-y-auto">
+              <div className="overflow-x-auto max-h-[56vh] overflow-y-auto">
                 {hallazgosFiltrados.length === 0 ? (
                   <EmptyState
                     title="Conciliación cuadrada al 100%"
@@ -312,44 +408,46 @@ export function AuditorExcelView() {
                   />
                 ) : (
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
+                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
                       <tr>
-                        <th className="px-3 py-2">Hallazgo</th>
-                        <th className="px-3 py-2">Empleado</th>
-                        <th className="px-3 py-2 text-right">Sistema</th>
-                        <th className="px-3 py-2 text-right">Excel</th>
-                        <th className="px-3 py-2 text-right">Diferencia</th>
-                        <th className="px-3 py-2">Detalle</th>
+                        <th className="px-3.5 py-2.5">Hallazgo</th>
+                        <th className="px-3.5 py-2.5">Empleado</th>
+                        <th className="px-3.5 py-2.5 text-right">Sistema</th>
+                        <th className="px-3.5 py-2.5 text-right">Excel</th>
+                        <th className="px-3.5 py-2.5 text-right">Diferencia</th>
+                        <th className="px-3.5 py-2.5">Detalle</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800/70">
+                    <tbody className="divide-y divide-white/5">
                       {hallazgosFiltrados.map((h) => {
                         const diff = h.monto_excel_centavos - h.monto_sistema_centavos;
                         return (
-                          <tr key={h.id}>
-                            <td className="px-3 py-2 font-mono">
-                              <span className={badgeClass("red")}>{h.tipo_hallazgo}</span>
+                          <tr key={h.id} className="hover:bg-[#18181B]/60">
+                            <td className="px-3.5 py-2.5 whitespace-nowrap">
+                              <StatusBadge tone={findingBadgeTone(h.tipo_hallazgo)}>
+                                {h.tipo_hallazgo}
+                              </StatusBadge>
                             </td>
-                            <td className="px-3 py-2">
-                              <span className="font-mono text-emerald-300">
+                            <td className="px-3.5 py-2.5">
+                              <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
                                 {h.numero_empleado_raw}
-                              </span>{" "}
-                              <span className="text-zinc-200">{h.nombre_raw}</span>
+                              </span>
+                              <span className="text-[#FAFAFA]">{h.nombre_raw}</span>
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-zinc-200">
+                            <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
                               {formatCentavos(h.monto_sistema_centavos)}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-amber-300">
+                            <td className="px-3.5 py-2.5 text-right text-amber-300 tabular-nums">
                               {formatCentavos(h.monto_excel_centavos)}
                             </td>
                             <td
-                              className={`px-3 py-2 text-right font-mono font-semibold ${
-                                diff === 0 ? "text-zinc-400" : "text-red-300"
+                              className={`px-3.5 py-2.5 text-right font-semibold tabular-nums ${
+                                diff === 0 ? "text-[#A1A1AA]" : "text-red-300"
                               }`}
                             >
                               {diff > 0 ? `+${formatCentavos(diff)}` : formatCentavos(diff)}
                             </td>
-                            <td className="px-3 py-2 text-zinc-300">{h.detalle}</td>
+                            <td className="px-3.5 py-2.5 text-[#A1A1AA]">{h.detalle}</td>
                           </tr>
                         );
                       })}

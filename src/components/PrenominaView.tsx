@@ -1,22 +1,46 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Banknote,
+  Calculator,
+  CheckCircle2,
+  CreditCard,
+  Eye,
+  Lock,
+  Receipt,
+  Search,
+  ShieldAlert,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 import { apiEtapa2 } from "../api/etapa2";
 import { apiEtapa3 } from "../api/etapa3";
 import type { Periodo } from "../types/etapa2";
 import type { ReciboConPartidas, ResumenNominaPeriodo } from "../types/etapa3";
 import { formatCentavos, type Sucursal } from "../types/nucleo";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
+import { SlideDrawer } from "./ui/SlideDrawer";
 import {
-  badgeClass,
   btnClass,
+  cardClass,
   EmptyState,
   inputClass,
   LoadingBlock,
   selectClass,
+  StatusBadge,
 } from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
 interface Props {
   sucursales: Sucursal[];
+}
+
+function schemeBadgeTone(esquema: string): "amber" | "emerald" | "indigo" | "neutral" {
+  if (esquema === "EFECTIVO") return "amber";
+  if (esquema === "TARJETA") return "emerald";
+  if (esquema === "MIXTO") return "indigo";
+  return "neutral";
 }
 
 export function PrenominaView({ sucursales }: Props) {
@@ -157,12 +181,13 @@ export function PrenominaView({ sucursales }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 flex flex-wrap items-center justify-between gap-3">
+      {/* Barra de periodo, filtros y acciones principales */}
+      <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={periodoId ?? ""}
             onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
-            className={selectClass("font-mono text-xs")}
+            className={selectClass("text-xs tabular-nums min-w-[230px]")}
           >
             {periodos.length === 0 ? (
               <option value="">Sin periodos creados (crea uno en Incidencias)</option>
@@ -190,13 +215,16 @@ export function PrenominaView({ sucursales }: Props) {
             ))}
           </select>
 
-          <input
-            type="text"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Filtrar recibos..."
-            className={inputClass("w-44 text-xs")}
-          />
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Filtrar recibos o #..."
+              className={inputClass("w-48 pl-8 text-xs")}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -208,6 +236,7 @@ export function PrenominaView({ sucursales }: Props) {
                 onClick={() => void handleCalcular()}
                 className={btnClass("primary")}
               >
+                <Calculator className="w-4 h-4" />
                 {calculando ? "Calculando..." : "Calcular / Recalcular Pre-nómina"}
               </button>
               <button
@@ -223,19 +252,30 @@ export function PrenominaView({ sucursales }: Props) {
                 }
                 className={btnClass("warning")}
               >
+                <Lock className="w-4 h-4" />
                 Cerrar Periodo (Congelar)
               </button>
             </>
           )}
-          {esCerrado && <span className={badgeClass("amber")}>PERIODO CERRADO · INMUTABLE</span>}
+          {esCerrado && (
+            <StatusBadge tone="amber">
+              <span className="inline-flex items-center gap-1">
+                <Lock className="w-3 h-3" /> PERIODO CERRADO · INMUTABLE
+              </span>
+            </StatusBadge>
+          )}
         </div>
       </div>
 
       {!esCerrado && criticasPendientes > 0 && (
-        <div className="rounded-lg border border-red-500/40 bg-red-950/30 p-3 flex flex-wrap items-center justify-between gap-3 text-xs text-red-200">
-          <span>
-            Hay <strong>{criticasPendientes}</strong> alerta(s) CRÍTICA(s) sin resolver. El cierre
-            del periodo está bloqueado hasta validar o corregir.
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-red-200">
+          <span className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+            <span>
+              Hay <strong className="tabular-nums">{criticasPendientes}</strong> alerta(s)
+              CRÍTICA(s) sin resolver. El cierre del periodo está bloqueado hasta validar o
+              corregir.
+            </span>
           </span>
           <button
             type="button"
@@ -250,7 +290,7 @@ export function PrenominaView({ sucursales }: Props) {
       {loading && !resumen ? (
         <LoadingBlock text="Cargando pre-nómina del periodo..." />
       ) : !resumen ? (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60">
+        <div className={cardClass()}>
           <EmptyState
             title="Sin periodo seleccionado"
             description="Crea un periodo en el módulo Incidencias para calcular la pre-nómina."
@@ -258,47 +298,67 @@ export function PrenominaView({ sucursales }: Props) {
         </div>
       ) : (
         <>
+          {/* Tarjetas KPI de totales del periodo */}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <TotalCard
               label="Percepciones"
               value={formatCentavos(resumen.total_percepciones_centavos)}
+              icon={<TrendingUp className="w-3.5 h-3.5 text-emerald-400" />}
             />
             <TotalCard
               label="Deducciones"
               value={formatCentavos(resumen.total_deducciones_centavos)}
+              icon={<TrendingDown className="w-3.5 h-3.5 text-red-400" />}
             />
             <TotalCard
               label="Total Neto"
               value={formatCentavos(resumen.total_neto_centavos)}
-              accent="emerald"
+              tone="indigo"
+              icon={<Wallet className="w-3.5 h-3.5 text-indigo-400" />}
             />
             <TotalCard
               label="Dispersión Tarjeta"
               value={formatCentavos(resumen.total_tarjeta_centavos)}
+              tone="emerald"
+              icon={<CreditCard className="w-3.5 h-3.5 text-emerald-400" />}
             />
             <TotalCard
               label="Sobres Efectivo"
               value={formatCentavos(resumen.total_efectivo_centavos)}
-              accent="amber"
+              tone="amber"
+              icon={<Banknote className="w-3.5 h-3.5 text-amber-400" />}
             />
           </div>
 
-          <div className="flex items-center gap-2 border-b border-zinc-800 pb-2">
+          {/* Sub-tabs */}
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#111114] border border-white/10 p-1">
             <button
               type="button"
               onClick={() => setSubTab("RECIBOS")}
-              className={btnClass(subTab === "RECIBOS" ? "primary" : "secondary", "sm")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                subTab === "RECIBOS"
+                  ? "bg-indigo-500 text-white"
+                  : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+              }`}
             >
-              Recibos Calculados ({recibosFiltrados.length})
+              <Receipt className="w-3.5 h-3.5" />
+              Recibos Calculados
+              <span className="tabular-nums opacity-80">({recibosFiltrados.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setSubTab("ALERTAS")}
-              className={btnClass(subTab === "ALERTAS" ? "warning" : "secondary", "sm")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                subTab === "ALERTAS"
+                  ? "bg-indigo-500 text-white"
+                  : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+              }`}
             >
-              <span>Alertas Matemáticas ({resumen.alertas.length})</span>
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Alertas Matemáticas
+              <span className="tabular-nums opacity-80">({resumen.alertas.length})</span>
               {criticasPendientes > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-mono">
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] tabular-nums">
                   {criticasPendientes} CRÍTICA(S)
                 </span>
               )}
@@ -306,203 +366,269 @@ export function PrenominaView({ sucursales }: Props) {
           </div>
 
           {subTab === "RECIBOS" ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-7 rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-                <div className="overflow-x-auto max-h-[58vh] overflow-y-auto">
-                  {recibosFiltrados.length === 0 ? (
-                    <EmptyState
-                      title="Sin recibos calculados"
-                      description='Presiona "Calcular / Recalcular Pre-nómina" para generar los recibos del periodo.'
-                    />
-                  ) : (
-                    <table className="w-full text-left text-xs">
-                      <thead className="sticky top-0 bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
-                        <tr>
-                          <th className="px-3 py-2">Empleado</th>
-                          <th className="px-3 py-2">Esquema</th>
-                          <th className="px-3 py-2 text-right">Percep.</th>
-                          <th className="px-3 py-2 text-right">Deduc.</th>
-                          <th className="px-3 py-2 text-right">Neto</th>
-                          <th className="px-3 py-2 text-right">Tarjeta / Efectivo</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-800/70">
-                        {recibosFiltrados.map((r) => (
+            <div className={cardClass("overflow-hidden")}>
+              <div className="overflow-x-auto max-h-[62vh] overflow-y-auto">
+                {recibosFiltrados.length === 0 ? (
+                  <EmptyState
+                    title="Sin recibos calculados"
+                    description='Presiona "Calcular / Recalcular Pre-nómina" para generar los recibos del periodo.'
+                  />
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                      <tr>
+                        <th className="px-4 py-2.5">Empleado</th>
+                        <th className="px-4 py-2.5">Sucursal</th>
+                        <th className="px-4 py-2.5">Esquema</th>
+                        <th className="px-4 py-2.5 text-right">Percepciones</th>
+                        <th className="px-4 py-2.5 text-right">Deducciones</th>
+                        <th className="px-4 py-2.5 text-right">Neto</th>
+                        <th className="px-4 py-2.5 text-right">Tarjeta / Efectivo</th>
+                        <th className="px-4 py-2.5 text-right">Detalle</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {recibosFiltrados.map((r) => {
+                        const selected = reciboDetalle?.recibo.id === r.id;
+                        return (
                           <tr
                             key={r.id}
                             onClick={() => void handleSelectRecibo(r.id)}
                             className={`cursor-pointer transition ${
-                              reciboDetalle?.recibo.id === r.id
-                                ? "bg-emerald-500/12"
-                                : "hover:bg-zinc-800/50"
+                              selected ? "bg-indigo-500/12" : "hover:bg-[#18181B]/70"
                             }`}
                           >
-                            <td className="px-3 py-2">
-                              <div className="font-medium text-zinc-100">
-                                <span className="font-mono text-emerald-300">
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-indigo-400 tabular-nums">
                                   {r.numero_empleado}
-                                </span>{" "}
-                                {r.nombre_completo}
-                              </div>
-                              <div className="text-[11px] text-zinc-400">{r.sucursal_nombre}</div>
-                            </td>
-                            <td className="px-3 py-2 font-mono">
-                              <span>{r.esquema_pago_usado}</span>
-                              {r.estado_calculo === "CON_ALERTAS" && (
-                                <span className="ml-1.5 text-[10px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300">
-                                  ALERTA
                                 </span>
-                              )}
+                                <span className="font-medium text-[#FAFAFA]">
+                                  {r.nombre_completo}
+                                </span>
+                                {r.estado_calculo === "CON_ALERTAS" && (
+                                  <StatusBadge tone="amber">ALERTA</StatusBadge>
+                                )}
+                              </div>
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-zinc-200">
+                            <td className="px-4 py-2.5 text-[#A1A1AA]">{r.sucursal_nombre}</td>
+                            <td className="px-4 py-2.5">
+                              <StatusBadge tone={schemeBadgeTone(r.esquema_pago_usado)}>
+                                {r.esquema_pago_usado}
+                              </StatusBadge>
+                            </td>
+                            <td className="px-4 py-2.5 text-right text-[#FAFAFA] tabular-nums">
                               {formatCentavos(r.total_percepciones_centavos)}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-red-300">
+                            <td className="px-4 py-2.5 text-right text-red-300 tabular-nums">
                               {formatCentavos(r.total_deducciones_centavos)}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-300">
+                            <td className="px-4 py-2.5 text-right font-semibold text-emerald-300 tabular-nums">
                               {formatCentavos(r.neto_centavos)}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-[11px] text-zinc-300">
+                            <td className="px-4 py-2.5 text-right text-[11px] text-[#A1A1AA] tabular-nums">
                               T: {formatCentavos(r.pago_tarjeta_centavos)} · E:{" "}
-                              {formatCentavos(r.pago_efectivo_centavos)}
+                              <span className="text-amber-300">
+                                {formatCentavos(r.pago_efectivo_centavos)}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleSelectRecibo(r.id);
+                                }}
+                                className={btnClass("ghost", "sm")}
+                                title="Inspeccionar desglose matemático"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
                             </td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
-                {!reciboDetalle ? (
-                  <EmptyState
-                    title="Selecciona un recibo"
-                    description="Haz clic en una fila de la izquierda para inspeccionar su desglose matemático."
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    <div className="border-b border-zinc-800 pb-3 flex justify-between items-start">
-                      <div>
-                        <div className="font-mono text-xs text-emerald-300">
-                          {reciboDetalle.recibo.numero_empleado} ·{" "}
-                          {reciboDetalle.recibo.esquema_pago_usado}
-                        </div>
-                        <h3 className="text-sm font-semibold text-zinc-100">
-                          {reciboDetalle.recibo.nombre_completo}
-                        </h3>
-                        <p className="text-xs text-zinc-400">
-                          Sueldo base usado:{" "}
-                          {formatCentavos(reciboDetalle.recibo.sueldo_base_usado_centavos)} · Diario:{" "}
-                          {formatCentavos(reciboDetalle.recibo.sueldo_diario_usado_centavos)}
-                        </p>
-                      </div>
-                      <div className="text-right font-mono">
-                        <div className="text-xs text-zinc-400">Neto</div>
-                        <div className="text-base font-semibold text-emerald-300">
-                          {formatCentavos(reciboDetalle.recibo.neto_centavos)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="divide-y divide-zinc-800/70 text-xs">
-                      {reciboDetalle.partidas.map((p) => (
-                        <div key={p.id} className="py-2 flex items-center justify-between gap-2">
-                          <div>
-                            <span
-                              className={`font-mono text-[10px] px-1.5 py-0.5 rounded mr-2 ${
-                                p.naturaleza === "PERCEPCION"
-                                  ? "bg-emerald-500/15 text-emerald-300"
-                                  : "bg-red-500/15 text-red-300"
-                              }`}
-                            >
-                              {p.naturaleza === "PERCEPCION" ? "+" : "-"}
-                            </span>
-                            <span className="text-zinc-200">{p.concepto}</span>
-                          </div>
-                          <span className="font-mono text-zinc-100">
-                            {formatCentavos(p.monto_centavos)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 )}
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 overflow-hidden">
+            <div className={cardClass("overflow-hidden")}>
               {resumen.alertas.length === 0 ? (
                 <EmptyState
                   title="Sin alertas matemáticas en este periodo"
                   description="Todos los recibos cumplen las validaciones de asistencia, variación y descuentos."
                 />
               ) : (
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-zinc-950 text-zinc-400 uppercase border-b border-zinc-800">
-                    <tr>
-                      <th className="px-3 py-2">Severidad</th>
-                      <th className="px-3 py-2">Código</th>
-                      <th className="px-3 py-2">Empleado</th>
-                      <th className="px-3 py-2">Detalle</th>
-                      <th className="px-3 py-2">Estado</th>
-                      <th className="px-3 py-2 text-right">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/70">
-                    {resumen.alertas.map((a) => (
-                      <tr key={a.id}>
-                        <td className="px-3 py-2 font-mono">
-                          <span className={badgeClass(a.severidad === "CRITICA" ? "red" : "amber")}>
-                            {a.severidad}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2 font-mono text-zinc-300">{a.codigo}</td>
-                        <td className="px-3 py-2">
-                          <span className="font-mono text-emerald-300">{a.numero_empleado}</span>{" "}
-                          {a.nombre_completo}
-                        </td>
-                        <td className="px-3 py-2 text-zinc-300">{a.mensaje}</td>
-                        <td className="px-3 py-2 font-mono">
-                          {a.resuelta ? (
-                            <span className="text-emerald-300">RESUELTA ({a.nota_resolucion})</span>
-                          ) : (
-                            <span className="text-amber-300">PENDIENTE</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-right space-x-1.5 whitespace-nowrap">
-                          {a.recibo_id !== null && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSubTab("RECIBOS");
-                                void handleSelectRecibo(a.recibo_id!);
-                              }}
-                              className={btnClass("ghost", "sm")}
-                            >
-                              Ver recibo
-                            </button>
-                          )}
-                          {!a.resuelta && !esCerrado && (
-                            <button
-                              type="button"
-                              onClick={() => setResolverTargetId(a.id)}
-                              className={btnClass("secondary", "sm")}
-                            >
-                              Resolver
-                            </button>
-                          )}
-                        </td>
+                <div className="overflow-x-auto max-h-[62vh] overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                      <tr>
+                        <th className="px-4 py-2.5">Severidad</th>
+                        <th className="px-4 py-2.5">Código</th>
+                        <th className="px-4 py-2.5">Empleado</th>
+                        <th className="px-4 py-2.5">Detalle</th>
+                        <th className="px-4 py-2.5">Estado</th>
+                        <th className="px-4 py-2.5 text-right">Acciones</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {resumen.alertas.map((a) => (
+                        <tr key={a.id} className="hover:bg-[#18181B]/60">
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <StatusBadge
+                              tone={
+                                a.severidad === "CRITICA"
+                                  ? "red"
+                                  : a.severidad === "ADVERTENCIA"
+                                  ? "amber"
+                                  : "indigo"
+                              }
+                            >
+                              {a.severidad}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-[#A1A1AA]">{a.codigo}</td>
+                          <td className="px-4 py-2.5">
+                            <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                              {a.numero_empleado}
+                            </span>
+                            <span className="text-[#FAFAFA]">{a.nombre_completo}</span>
+                          </td>
+                          <td className="px-4 py-2.5 text-[#A1A1AA]">{a.mensaje}</td>
+                          <td className="px-4 py-2.5">
+                            {a.resuelta ? (
+                              <StatusBadge tone="emerald">
+                                <span className="inline-flex items-center gap-1">
+                                  <CheckCircle2 className="w-3 h-3" /> RESUELTA ({a.nota_resolucion})
+                                </span>
+                              </StatusBadge>
+                            ) : (
+                              <StatusBadge tone="amber">PENDIENTE</StatusBadge>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                            {a.recibo_id !== null && (
+                              <button
+                                type="button"
+                                onClick={() => void handleSelectRecibo(a.recibo_id!)}
+                                className={btnClass("ghost", "sm")}
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                Ver recibo
+                              </button>
+                            )}
+                            {!a.resuelta && !esCerrado && (
+                              <button
+                                type="button"
+                                onClick={() => setResolverTargetId(a.id)}
+                                className={btnClass("secondary", "sm")}
+                              >
+                                Resolver
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           )}
         </>
       )}
+
+      {/* SlideDrawer de inspección matemática del recibo */}
+      <SlideDrawer
+        open={reciboDetalle !== null}
+        title={
+          reciboDetalle
+            ? `${reciboDetalle.recibo.numero_empleado} — ${reciboDetalle.recibo.nombre_completo}`
+            : "Desglose de recibo"
+        }
+        subtitle={
+          reciboDetalle
+            ? `${reciboDetalle.recibo.sucursal_nombre} · Esquema ${reciboDetalle.recibo.esquema_pago_usado}`
+            : undefined
+        }
+        onClose={() => setReciboDetalle(null)}
+      >
+        {reciboDetalle && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                  Sueldo Base Usado
+                </div>
+                <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums mt-1">
+                  {formatCentavos(reciboDetalle.recibo.sueldo_base_usado_centavos)}
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                  Sueldo Diario
+                </div>
+                <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums mt-1">
+                  {formatCentavos(reciboDetalle.recibo.sueldo_diario_usado_centavos)}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 text-xs">
+              <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Tarjeta</div>
+                <div className="text-sm font-semibold text-emerald-300 tabular-nums mt-1">
+                  {formatCentavos(reciboDetalle.recibo.pago_tarjeta_centavos)}
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Efectivo</div>
+                <div className="text-sm font-semibold text-amber-300 tabular-nums mt-1">
+                  {formatCentavos(reciboDetalle.recibo.pago_efectivo_centavos)}
+                </div>
+              </div>
+              <div className="rounded-lg bg-indigo-500/10 border border-indigo-500/30 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-indigo-300">Neto</div>
+                <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums mt-1">
+                  {formatCentavos(reciboDetalle.recibo.neto_centavos)}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-white/10 bg-[#18181B]/60 overflow-hidden">
+              <div className="px-3.5 py-2 border-b border-white/10 text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                Partidas calculadas ({reciboDetalle.partidas.length})
+              </div>
+              <div className="divide-y divide-white/5 text-xs">
+                {reciboDetalle.partidas.map((p) => (
+                  <div
+                    key={p.id}
+                    className="px-3.5 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span
+                        className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                          p.naturaleza === "PERCEPCION"
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-red-500/15 text-red-300"
+                        }`}
+                      >
+                        {p.naturaleza === "PERCEPCION" ? "+" : "-"}
+                      </span>
+                      <span className="text-[#FAFAFA] truncate">{p.concepto}</span>
+                    </div>
+                    <span className="text-[#FAFAFA] font-medium tabular-nums shrink-0">
+                      {formatCentavos(p.monto_centavos)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </SlideDrawer>
 
       <ConfirmDialog
         open={showCerrarDialog}
@@ -517,10 +643,11 @@ export function PrenominaView({ sucursales }: Props) {
           <div className="space-y-2">
             <p>
               Al cerrar se aplicarán los abonos de préstamos y se congelarán{" "}
-              <strong>{resumen?.total_recibos ?? 0} recibo(s)</strong> (acción irreversible).
+              <strong className="tabular-nums">{resumen?.total_recibos ?? 0} recibo(s)</strong>{" "}
+              (acción irreversible).
             </p>
             {resumen && (
-              <div className="rounded border border-zinc-800 bg-zinc-950 p-2.5 font-mono text-[11px] space-y-1">
+              <div className="rounded-lg border border-white/10 bg-[#09090B] p-3 font-mono text-[11px] space-y-1 tabular-nums">
                 <div>Total Neto: {formatCentavos(resumen.total_neto_centavos)}</div>
                 <div>
                   Tarjeta: {formatCentavos(resumen.total_tarjeta_centavos)} · Efectivo:{" "}
@@ -556,22 +683,30 @@ export function PrenominaView({ sucursales }: Props) {
 function TotalCard({
   label,
   value,
-  accent,
+  tone,
+  icon,
 }: {
   label: string;
   value: string;
-  accent?: "emerald" | "amber";
+  tone?: "emerald" | "amber" | "indigo";
+  icon: React.ReactNode;
 }) {
-  const color =
-    accent === "emerald"
+  const valueColor =
+    tone === "emerald"
       ? "text-emerald-300"
-      : accent === "amber"
+      : tone === "amber"
       ? "text-amber-300"
-      : "text-zinc-100";
+      : tone === "indigo"
+      ? "text-indigo-300"
+      : "text-[#FAFAFA]";
+
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-3">
-      <div className="text-[11px] uppercase tracking-wider text-zinc-400">{label}</div>
-      <div className={`text-base font-mono font-semibold mt-1 ${color}`}>{value}</div>
+    <div className={cardClass("p-3.5")}>
+      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+        <span>{label}</span>
+        {icon}
+      </div>
+      <div className={`text-lg font-semibold mt-1.5 tabular-nums ${valueColor}`}>{value}</div>
     </div>
   );
 }

@@ -111,6 +111,9 @@
   - Reconstruidos [RecibosImpresionView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/RecibosImpresionView.tsx) y [ResumenEfectivoPanel.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/ResumenEfectivoPanel.tsx) con el sistema visual Dark Precision (`#09090B`/`#111114`/`#18181B`, `border-white/10`, acento único `indigo-500`, `tabular-nums`, iconos `lucide-react` y `StatusBadge` con punto indicador).
   - Añadidas barras de progreso superiores (*X de Y recibos revisados* y *A de B impresos en lote*), vista dividida con 4 tarjetas KPI de resumen del empleado y formulario de ajuste auditado (Candado 4) en `SlideDrawer`.
   - Validado `npm run build`, `cargo check --all-targets` y `cargo test` (17/17 aprobadas) sin tocar `src-tauri/`.
-- [ ] **Fase 3 — Pre-nómina y Auditor de Contadora (`PrenominaView` y `AuditorExcelView`)**
+- [x] **Fase 3 — Pre-nómina y Auditor de Contadora (`PrenominaView` y `AuditorExcelView`):**
+  - Reconstruidos [PrenominaView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/PrenominaView.tsx) y [AuditorExcelView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/AuditorExcelView.tsx) con Dark Precision 2026 (`#09090B`/`#111114`/`#18181B`, `border-white/10`, acento `indigo-500`, `tabular-nums`, iconos `lucide-react` y `StatusBadge`).
+  - Movido el desglose matemático de recibos en `PrenominaView` a `SlideDrawer` para dar amplitud a las tablas de recibos y alertas; agregadas métricas KPI de coincidencia y filas analizadas en `AuditorExcelView`.
+  - Validado `npm run build`, `cargo check --all-targets` y `cargo test` (17/17 aprobadas) sin tocar `src-tauri/`.
 - [ ] **Fase 4 — Préstamos y Vales (`PrestamosView`)**
 - [ ] **Fase 5 — Empleados, Incidencias, Sucursales y Seguridad (`EmpleadosView`, `IncidenciasView`, `SucursalesView`, `SeguridadView`)**
