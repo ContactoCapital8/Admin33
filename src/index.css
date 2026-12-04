@@ -1,6 +1,25 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
+  --color-canvas: #F7FCF9;
+  --color-surface: #FFFFFF;
+  --color-elevated: #F2FAF5;
+  --color-ink: #0F1F18;
+  --color-muted: #52635B;
+  --color-accent: #059669;
+  --color-accent-hover: #10B981;
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
   --color-canvas: #09090B;
   --color-surface: #111114;
   --color-elevated: #18181B;
@@ -8,12 +27,6 @@
   --color-muted: #A1A1AA;
   --color-accent: #6366F1;
   --color-accent-hover: #818CF8;
-  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
-}
-
-:root {
-  color-scheme: dark;
 }
 
 html,
@@ -23,11 +36,16 @@ body,
   background-color: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-/* Scrollbars discretos Dark Precision */
+/* Scrollbars discretos (Claro / Oscuro) */
 * {
   scrollbar-width: thin;
+  scrollbar-color: rgba(15, 31, 24, 0.18) transparent;
+}
+
+.dark * {
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
@@ -41,21 +59,37 @@ body,
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(15, 31, 24, 0.18);
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(15, 31, 24, 0.3);
+}
+
+.dark *::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.dark *::-webkit-scrollbar-thumb:hover {
   background-color: rgba(255, 255, 255, 0.24);
 }
 
-/* Controles nativos adaptados a oscuro */
+/* Controles nativos */
 input[type="date"]::-webkit-calendar-picker-indicator {
-  filter: invert(0.75) brightness(1.1);
   cursor: pointer;
 }
 
+.dark input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.75) brightness(1.1);
+}
+
 select option {
+  background-color: #FFFFFF;
+  color: #0F1F18;
+}
+
+.dark select option {
   background-color: #111114;
   color: #FAFAFA;
 }

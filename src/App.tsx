@@ -5,11 +5,13 @@ import {
   FileSpreadsheet,
   LayoutDashboard,
   Lock,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Printer,
   Search,
   ShieldCheck,
+  Sun,
   Users,
   Wallet,
 } from "lucide-react";
@@ -29,6 +31,7 @@ import { SeguridadView } from "./components/SeguridadView";
 import { SucursalesView } from "./components/SucursalesView";
 import { CommandPalette } from "./components/ui/CommandPalette";
 import { btnClass, inputClass, selectClass, StatusBadge } from "./components/ui/primitives";
+import { useTheme } from "./components/ui/ThemeContext";
 import { useToast } from "./components/ui/ToastContext";
 import type { Periodo } from "./types/etapa2";
 import type { SesionActual } from "./types/etapa5";
@@ -129,6 +132,7 @@ export function App() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
 
+  const { isDark, toggleTheme } = useTheme();
   const { notifyError, notifySuccess } = useToast();
 
   const cargarDatosShell = useCallback(async () => {
@@ -230,32 +234,42 @@ export function App() {
 
   if (sesion && sesion.usuarios_configurados && !sesion.autenticado) {
     return (
-      <div className="min-h-screen bg-[#09090B] text-[#FAFAFA] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-gradient-to-br from-[#F7FCF9] via-white to-[#EBF7F0] dark:bg-none dark:bg-[#09090B] text-[#0F1F18] dark:text-[#FAFAFA] flex items-center justify-center p-6 transition-colors duration-200">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="fixed top-4 right-4 p-2 rounded-lg border border-emerald-950/10 bg-white/90 hover:bg-emerald-50 text-[#52635B] hover:text-[#0F1F18] dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] shadow-sm transition-colors"
+          title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+          aria-label="Alternar tema"
+        >
+          {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-emerald-700" />}
+        </button>
+
         <form
           onSubmit={(e) => void handleLogin(e)}
-          className="w-full max-w-sm rounded-xl border border-white/10 bg-[#111114] p-6 space-y-4 shadow-2xl"
+          className="w-full max-w-sm rounded-xl border border-emerald-950/10 dark:border-white/10 bg-gradient-to-b from-white to-[#FAFEFC] dark:bg-none dark:bg-[#111114] p-6 space-y-4 shadow-xl shadow-emerald-950/10 dark:shadow-2xl"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-indigo-500" />
-              <h1 className="text-base font-semibold text-[#FAFAFA]">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500 dark:bg-indigo-500" />
+              <h1 className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
                 RH &amp; Pre-Nómina Offline
               </h1>
             </div>
             <StatusBadge tone="indigo">LOCAL</StatusBadge>
           </div>
-          <p className="text-xs text-[#A1A1AA]">
+          <p className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
             Control de acceso local activado. Inicia sesión para continuar.
           </p>
 
           {loginError && (
-            <div className="rounded-lg border border-red-500/40 bg-red-950/50 p-2.5 text-xs text-red-200">
+            <div className="rounded-lg border border-red-200 bg-red-50 text-red-700 dark:border-red-500/40 dark:bg-red-950/50 p-2.5 text-xs dark:text-red-200">
               {loginError}
             </div>
           )}
 
           <div>
-            <label className="block text-xs text-[#A1A1AA] mb-1">Usuario</label>
+            <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">Usuario</label>
             <input
               type="text"
               required
@@ -266,7 +280,9 @@ export function App() {
             />
           </div>
           <div>
-            <label className="block text-xs text-[#A1A1AA] mb-1">Contraseña</label>
+            <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+              Contraseña
+            </label>
             <input
               type="password"
               required
@@ -288,10 +304,10 @@ export function App() {
   const grupos: NavItem["grupo"][] = ["RESUMEN", "CATÁLOGOS", "OPERACIÓN", "DIRECCIÓN"];
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-[#FAFAFA] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-gradient-to-br from-[#F7FCF9] via-white to-[#EBF7F0] dark:bg-none dark:bg-[#09090B] text-[#0F1F18] dark:text-[#FAFAFA] flex flex-col lg:flex-row transition-colors duration-200">
       {/* Sidebar izquierdo fijo y colapsable */}
       <aside
-        className={`border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-[#0C0C0F] flex flex-col justify-between shrink-0 transition-all duration-150 ${
+        className={`border-b lg:border-b-0 lg:border-r border-emerald-950/10 dark:border-white/[0.08] bg-gradient-to-b from-white to-[#F2FAF5] dark:bg-none dark:bg-[#0C0C0F] flex flex-col justify-between shrink-0 transition-all duration-150 ${
           sidebarCompacta ? "lg:w-[68px]" : "lg:w-60"
         }`}
       >
@@ -299,10 +315,10 @@ export function App() {
           <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
             {!sidebarCompacta && (
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-6 w-6 rounded-md bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center shrink-0">
-                  <span className="h-2 w-2 rounded-full bg-indigo-400" />
+                <div className="h-6 w-6 rounded-md bg-gradient-to-br from-emerald-500 to-teal-600 dark:from-indigo-500/30 dark:to-indigo-500/20 border border-emerald-600/20 dark:border-indigo-500/40 flex items-center justify-center shrink-0">
+                  <span className="h-2 w-2 rounded-full bg-white dark:bg-indigo-400" />
                 </div>
-                <span className="font-semibold tracking-tight text-[#FAFAFA] text-sm truncate">
+                <span className="font-semibold tracking-tight text-[#0F1F18] dark:text-[#FAFAFA] text-sm truncate">
                   RH Pre-Nómina
                 </span>
               </div>
@@ -310,7 +326,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setSidebarCompacta((v) => !v)}
-              className="hidden lg:inline-flex p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-white/[0.06] border border-white/[0.08]"
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-[#52635B] hover:text-[#0F1F18] hover:bg-emerald-950/[0.05] border border-emerald-950/10 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-white/[0.06] dark:border-white/[0.08] transition-colors"
               title={sidebarCompacta ? "Expandir barra lateral" : "Colapsar barra lateral"}
             >
               {sidebarCompacta ? (
@@ -325,7 +341,7 @@ export function App() {
             {grupos.map((grupo) => (
               <div key={grupo} className="flex lg:flex-col gap-0.5 shrink-0">
                 {!sidebarCompacta && (
-                  <div className="hidden lg:block px-2.5 pt-1.5 pb-1 text-[10px] font-semibold tracking-wider text-zinc-500 uppercase">
+                  <div className="hidden lg:block px-2.5 pt-1.5 pb-1 text-[10px] font-semibold tracking-wider text-[#52635B]/80 dark:text-zinc-500 uppercase">
                     {grupo}
                   </div>
                 )}
@@ -338,23 +354,25 @@ export function App() {
                       type="button"
                       onClick={() => setModulo(it.id)}
                       title={`${it.label} (${it.shortcut})`}
-                      className={`px-2.5 py-2 rounded-lg text-xs font-medium transition-colors flex items-center justify-between gap-2 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                      className={`px-2.5 py-2 rounded-lg text-xs font-medium transition-colors flex items-center justify-between gap-2 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:focus-visible:ring-indigo-400 ${
                         active
-                          ? "bg-indigo-500/15 text-[#FAFAFA] border border-indigo-500/30"
-                          : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-white/[0.04] border border-transparent"
+                          ? "bg-emerald-500/12 text-emerald-800 border border-emerald-500/20 font-semibold dark:bg-indigo-500/15 dark:text-[#FAFAFA] dark:border-indigo-500/30"
+                          : "text-[#52635B] hover:text-[#0F1F18] hover:bg-emerald-950/[0.04] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-white/[0.04] border border-transparent"
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
                         <Icon
                           className={`w-4 h-4 shrink-0 ${
-                            active ? "text-indigo-400" : "text-[#A1A1AA]"
+                            active
+                              ? "text-emerald-600 dark:text-indigo-400"
+                              : "text-[#52635B] dark:text-[#A1A1AA]"
                           }`}
                           strokeWidth={1.75}
                         />
                         {!sidebarCompacta && <span className="truncate">{it.label}</span>}
                       </span>
                       {!sidebarCompacta && (
-                        <span className="hidden lg:inline font-mono text-[10px] text-zinc-500 tabular-nums">
+                        <span className="hidden lg:inline font-mono text-[10px] text-[#52635B]/75 dark:text-zinc-500 tabular-nums">
                           {it.shortcut.replace("Alt+", "⌥")}
                         </span>
                       )}
@@ -367,17 +385,17 @@ export function App() {
         </div>
 
         {/* Estado offline / respaldo en la parte inferior */}
-        <div className="hidden lg:block p-3 border-t border-white/[0.08] space-y-2 text-[11px]">
+        <div className="hidden lg:block p-3 border-t border-emerald-950/10 dark:border-white/[0.08] space-y-2 text-[11px]">
           {!sidebarCompacta && (
-            <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-2.5 space-y-1">
+            <div className="rounded-lg border border-emerald-950/10 bg-white/80 dark:border-white/[0.08] dark:bg-[#111114] p-2.5 space-y-1 shadow-xs dark:shadow-none">
               <div className="flex items-center justify-between">
-                <span className="text-[#A1A1AA]">SQLite Offline</span>
+                <span className="text-[#52635B] dark:text-[#A1A1AA]">SQLite Offline</span>
                 <StatusBadge tone={walOk ? "emerald" : "amber"}>
                   {walOk ? "WAL · OK" : "REVISAR"}
                 </StatusBadge>
               </div>
               {health && (
-                <div className="text-[10px] font-mono text-zinc-500 tabular-nums">
+                <div className="text-[10px] font-mono text-[#52635B] dark:text-zinc-500 tabular-nums">
                   {health.total_backups} respaldo(s) locales
                 </div>
               )}
@@ -388,7 +406,7 @@ export function App() {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#18181B] hover:bg-white/[0.08] border border-white/10 text-[#A1A1AA] hover:text-[#FAFAFA] flex items-center justify-center lg:justify-between gap-2 text-xs"
+              className="w-full px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-950/10 text-[#52635B] hover:text-[#0F1F18] dark:bg-[#18181B] dark:hover:bg-white/[0.08] dark:border-white/10 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] flex items-center justify-center lg:justify-between gap-2 text-xs transition-colors"
               title="Bloquear sesión actual"
             >
               <span className="flex items-center gap-2 truncate">
@@ -407,15 +425,17 @@ export function App() {
       {/* Área principal */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Barra superior limpia */}
-        <header className="border-b border-white/[0.08] bg-[#09090B]/95 backdrop-blur px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+        <header className="border-b border-emerald-950/10 dark:border-white/[0.08] bg-white/85 dark:bg-[#09090B]/95 backdrop-blur px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 transition-colors">
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-semibold tracking-tight text-[#FAFAFA] truncate">
+            <h1 className="text-sm sm:text-base font-semibold tracking-tight text-[#0F1F18] dark:text-[#FAFAFA] truncate">
               {infoModulo.titulo}
             </h1>
-            <p className="text-xs text-[#A1A1AA] truncate">{infoModulo.subtitulo}</p>
+            <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] truncate">
+              {infoModulo.subtitulo}
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {periodos.length > 0 && (
               <select
                 value={periodoActivoId ?? ""}
@@ -436,13 +456,27 @@ export function App() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#111114] hover:bg-[#18181B] px-3 py-1.5 text-xs text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors"
+              className="inline-flex items-center gap-2 rounded-lg border border-emerald-950/10 bg-white hover:bg-emerald-50/70 px-3 py-1.5 text-xs text-[#52635B] hover:text-[#0F1F18] shadow-xs dark:shadow-none dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] transition-colors"
             >
               <Search className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Buscar empleado o ir a...</span>
-              <kbd className="px-1.5 py-0.5 rounded bg-[#18181B] border border-white/10 font-mono text-[10px] text-[#FAFAFA]">
+              <kbd className="px-1.5 py-0.5 rounded bg-[#F2FAF5] border border-emerald-950/10 font-mono text-[10px] text-[#0F1F18] dark:bg-[#18181B] dark:border-white/10 dark:text-[#FAFAFA]">
                 Ctrl+K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="inline-flex items-center justify-center p-2 rounded-lg border border-emerald-950/10 bg-white hover:bg-emerald-50/80 text-[#52635B] hover:text-[#0F1F18] shadow-xs dark:shadow-none dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] transition-colors"
+              title={isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
+              aria-label={isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
+            >
+              {isDark ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 text-emerald-700" />
+              )}
             </button>
 
             <button

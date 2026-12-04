@@ -415,25 +415,26 @@ export function RecibosImpresionView({ sucursales }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Barra superior de progreso de revisión / impresión */}
       <div className={`${cardClass("p-4")} space-y-4`}>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pb-3.5 border-b border-white/10">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pb-3.5 border-b border-emerald-950/10 dark:border-white/10">
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[#FAFAFA] flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="font-medium text-[#0F1F18] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 Avance de Revisión (filtro actual)
               </span>
-              <span className="text-[#A1A1AA] tabular-nums">
-                <strong className="text-[#FAFAFA]">{revisadosCount}</strong> de{" "}
-                <strong className="text-[#FAFAFA]">{filtrados.length}</strong> recibos revisados (
-                {revisadosPct}%)
+              <span className="text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
+                <strong className="text-[#0F1F18] dark:text-[#FAFAFA]">{revisadosCount}</strong> de{" "}
+                <strong className="text-[#0F1F18] dark:text-[#FAFAFA]">{filtrados.length}</strong>{" "}
+                recibos revisados ({revisadosPct}%)
               </span>
             </div>
-            <div className="h-2 rounded-full bg-[#18181B] border border-white/10 overflow-hidden">
+            <div className="h-2 rounded-full bg-emerald-950/[0.06] border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  revisadosPct === 100 && filtrados.length > 0 ? "bg-emerald-500" : "bg-indigo-500"
+                  revisadosPct === 100 && filtrados.length > 0
+                    ? "bg-emerald-500"
+                    : "bg-gradient-to-r from-emerald-600 to-teal-500 dark:bg-none dark:bg-indigo-500"
                 }`}
                 style={{ width: `${revisadosPct}%` }}
               />
@@ -442,30 +443,37 @@ export function RecibosImpresionView({ sucursales }: Props) {
 
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[#FAFAFA] flex items-center gap-1.5">
-                <Printer className="w-3.5 h-3.5 text-indigo-400" />
-                {loteActivo ? `Último lote #${loteActivo.id} (${loteActivo.formato})` : "Estado de impresión en lote"}
+              <span className="font-medium text-[#0F1F18] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                <Printer className="w-3.5 h-3.5 text-teal-600 dark:text-indigo-400" />
+                {loteActivo
+                  ? `Último lote #${loteActivo.id} (${loteActivo.formato})`
+                  : "Estado de impresión en lote"}
               </span>
-              <span className="text-[#A1A1AA] tabular-nums">
+              <span className="text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                 {loteActivo ? (
                   <>
-                    <strong className="text-[#FAFAFA]">{loteActivo.ultimo_indice_impreso}</strong> de{" "}
-                    <strong className="text-[#FAFAFA]">{loteActivo.total_recibos}</strong> impresos (
-                    {impresosPct}%)
+                    <strong className="text-[#0F1F18] dark:text-[#FAFAFA]">
+                      {loteActivo.ultimo_indice_impreso}
+                    </strong>{" "}
+                    de{" "}
+                    <strong className="text-[#0F1F18] dark:text-[#FAFAFA]">
+                      {loteActivo.total_recibos}
+                    </strong>{" "}
+                    impresos ({impresosPct}%)
                   </>
                 ) : (
                   "Sin lotes emitidos aún"
                 )}
               </span>
             </div>
-            <div className="h-2 rounded-full bg-[#18181B] border border-white/10 overflow-hidden">
+            <div className="h-2 rounded-full bg-emerald-950/[0.06] border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
                   loteActivo?.estado === "INTERRUMPIDO"
                     ? "bg-red-500"
                     : impresosPct === 100
                     ? "bg-emerald-500"
-                    : "bg-indigo-500"
+                    : "bg-gradient-to-r from-emerald-600 to-teal-500 dark:bg-none dark:bg-indigo-500"
                 }`}
                 style={{ width: `${impresosPct}%` }}
               />
@@ -473,7 +481,6 @@ export function RecibosImpresionView({ sucursales }: Props) {
           </div>
         </div>
 
-        {/* Nivel 1: Filtros de periodo, sucursal, esquema y búsqueda */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <select
@@ -519,7 +526,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
             </select>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#52635B] dark:text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={busqueda}
@@ -539,8 +546,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
           </StatusBadge>
         </div>
 
-        {/* Nivel 2: Acciones de impresión en lote */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-emerald-950/10 dark:border-white/10">
           <button
             type="button"
             disabled={busy || filtrados.length === 0}
@@ -584,11 +590,13 @@ export function RecibosImpresionView({ sucursales }: Props) {
       </div>
 
       {ultimoPdfLote && (
-        <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 dark:border-indigo-500/30 dark:bg-indigo-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 min-w-0">
-            <StatusBadge tone="indigo">PDF Media Carta</StatusBadge>
-            <span className="font-mono text-[#FAFAFA] truncate">{ultimoPdfLote.ruta_archivo}</span>
-            <span className="text-[#A1A1AA] tabular-nums shrink-0">
+            <StatusBadge tone="emerald">PDF Media Carta</StatusBadge>
+            <span className="font-mono text-[#0F1F18] dark:text-[#FAFAFA] truncate">
+              {ultimoPdfLote.ruta_archivo}
+            </span>
+            <span className="text-[#52635B] dark:text-[#A1A1AA] tabular-nums shrink-0">
               ({ultimoPdfLote.total_recibos} recibo(s), {ultimoPdfLote.total_paginas} hoja(s))
             </span>
           </div>
@@ -618,15 +626,14 @@ export function RecibosImpresionView({ sucursales }: Props) {
         </div>
       )}
 
-      {/* Sub-navegación limpia */}
-      <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#111114] border border-white/10 p-1">
+      <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#F2FAF5] border border-emerald-950/10 dark:bg-[#111114] dark:border-white/10 p-1">
         <button
           type="button"
           onClick={() => setSubTab("REVISION")}
           className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
             subTab === "REVISION"
-              ? "bg-indigo-500 text-white"
-              : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+              ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs dark:bg-none dark:bg-indigo-500 dark:shadow-none"
+              : "text-[#52635B] hover:text-[#0F1F18] hover:bg-white/70 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-[#18181B]"
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
@@ -638,8 +645,8 @@ export function RecibosImpresionView({ sucursales }: Props) {
           onClick={() => setSubTab("LOTES")}
           className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
             subTab === "LOTES"
-              ? "bg-indigo-500 text-white"
-              : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+              ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs dark:bg-none dark:bg-indigo-500 dark:shadow-none"
+              : "text-[#52635B] hover:text-[#0F1F18] hover:bg-white/70 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-[#18181B]"
           }`}
         >
           <Printer className="w-3.5 h-3.5" />
@@ -651,8 +658,8 @@ export function RecibosImpresionView({ sucursales }: Props) {
           onClick={() => setSubTab("EFECTIVO")}
           className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
             subTab === "EFECTIVO"
-              ? "bg-indigo-500 text-white"
-              : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+              ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs dark:bg-none dark:bg-indigo-500 dark:shadow-none"
+              : "text-[#52635B] hover:text-[#0F1F18] hover:bg-white/70 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-[#18181B]"
           }`}
         >
           <Banknote className="w-3.5 h-3.5" />
@@ -666,13 +673,14 @@ export function RecibosImpresionView({ sucursales }: Props) {
         <>
           {subTab === "REVISION" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              {/* Lista izquierda */}
-              <section className={`${cardClass("overflow-hidden flex flex-col max-h-[70vh]")} lg:col-span-5`}>
-                <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 flex items-center justify-between text-xs text-[#A1A1AA]">
+              <section
+                className={`${cardClass("overflow-hidden flex flex-col max-h-[70vh]")} lg:col-span-5`}
+              >
+                <div className="px-4 py-2.5 border-b border-emerald-950/10 dark:border-white/10 bg-[#F2FAF5]/70 dark:bg-[#18181B]/60 flex items-center justify-between text-xs text-[#52635B] dark:text-[#A1A1AA]">
                   <span className="tabular-nums">{filtrados.length} recibo(s) filtrado(s)</span>
                   <span className="font-mono text-[11px]">↑ ↓ navegar</span>
                 </div>
-                <div className="divide-y divide-white/5 overflow-y-auto flex-1">
+                <div className="divide-y divide-emerald-950/[0.06] dark:divide-white/5 overflow-y-auto flex-1">
                   {filtrados.length === 0 ? (
                     <EmptyState
                       title="Sin recibos para estos filtros"
@@ -689,20 +697,20 @@ export function RecibosImpresionView({ sucursales }: Props) {
                           }}
                           type="button"
                           onClick={() => setSelectedReciboId(r.id)}
-                          className={`w-full text-left px-4 py-3 transition flex items-center justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
+                          className={`w-full text-left px-4 py-3 transition flex items-center justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500 dark:focus-visible:ring-indigo-500 ${
                             sel
-                              ? "bg-indigo-500/12 border-l-2 border-l-indigo-500"
-                              : "hover:bg-[#18181B]/70"
+                              ? "bg-emerald-500/10 border-l-2 border-l-emerald-600 dark:bg-indigo-500/12 dark:border-l-indigo-500"
+                              : "hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/70"
                           }`}
                         >
                           <div className="min-w-0 space-y-1">
-                            <div className="text-sm font-medium text-[#FAFAFA] truncate">
-                              <span className="font-mono text-xs text-indigo-400 mr-2 tabular-nums">
+                            <div className="text-sm font-medium text-[#0F1F18] dark:text-[#FAFAFA] truncate">
+                              <span className="font-mono text-xs text-emerald-700 dark:text-indigo-400 mr-2 tabular-nums">
                                 {r.numero_empleado}
                               </span>
                               {r.nombre_completo}
                             </div>
-                            <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA] truncate">
+                            <div className="flex items-center gap-2 text-[11px] text-[#52635B] dark:text-[#A1A1AA] truncate">
                               <span className="truncate">{r.sucursal_nombre}</span>
                               <StatusBadge tone={schemeBadgeTone(r.esquema_pago_usado)}>
                                 {r.esquema_pago_usado}
@@ -711,7 +719,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
                           </div>
 
                           <div className="text-right shrink-0 space-y-1">
-                            <div className="text-xs font-semibold text-[#FAFAFA] tabular-nums">
+                            <div className="text-xs font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                               {formatCentavos(r.neto_centavos)}
                             </div>
                             <StatusBadge
@@ -733,7 +741,6 @@ export function RecibosImpresionView({ sucursales }: Props) {
                 </div>
               </section>
 
-              {/* Vista previa derecha + tarjetas resumen del empleado */}
               <section className="lg:col-span-7 space-y-4">
                 {!reciboDetalle ? (
                   <div className={cardClass()}>
@@ -744,34 +751,40 @@ export function RecibosImpresionView({ sucursales }: Props) {
                   </div>
                 ) : (
                   <div className={`${cardClass("p-5")} space-y-5`}>
-                    {/* Encabezado del recibo */}
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-emerald-950/10 dark:border-white/10 pb-4">
                       <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA]">
-                          <span className="font-mono text-indigo-400 tabular-nums">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#52635B] dark:text-[#A1A1AA]">
+                          <span className="font-mono text-emerald-700 dark:text-indigo-400 tabular-nums">
                             Recibo #{reciboDetalle.recibo.id}
                           </span>
                           <span>·</span>
                           <span className="font-mono tabular-nums">
                             {periodoActual?.codigo ?? ""}
                           </span>
-                          <StatusBadge tone={schemeBadgeTone(reciboDetalle.recibo.esquema_pago_usado)}>
+                          <StatusBadge
+                            tone={schemeBadgeTone(reciboDetalle.recibo.esquema_pago_usado)}
+                          >
                             {reciboDetalle.recibo.esquema_pago_usado}
                           </StatusBadge>
                           {reciboDetalle.recibo.congelado && (
                             <StatusBadge tone="amber">
-                              <Lock className="w-3 h-3" /> CONGELADO
+                              <span className="inline-flex items-center gap-1">
+                                <Lock className="w-3 h-3" /> CONGELADO
+                              </span>
                             </StatusBadge>
                           )}
                         </div>
-                        <h3 className="text-base font-semibold text-[#FAFAFA]">
-                          <span className="font-mono text-sm text-[#A1A1AA] mr-2 tabular-nums">
+                        <h3 className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
+                          <span className="font-mono text-sm text-[#52635B] dark:text-[#A1A1AA] mr-2 tabular-nums">
                             {reciboDetalle.recibo.numero_empleado}
                           </span>
                           {reciboDetalle.recibo.nombre_completo}
                         </h3>
-                        <p className="text-xs text-[#A1A1AA]">
-                          Sucursal: <span className="text-[#FAFAFA]">{reciboDetalle.recibo.sucursal_nombre}</span>
+                        <p className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
+                          Sucursal:{" "}
+                          <span className="text-[#0F1F18] dark:text-[#FAFAFA]">
+                            {reciboDetalle.recibo.sucursal_nombre}
+                          </span>
                         </p>
                       </div>
 
@@ -806,50 +819,48 @@ export function RecibosImpresionView({ sucursales }: Props) {
                       </div>
                     </div>
 
-                    {/* Tarjetas de resumen del empleado */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
-                        <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                      <div className="rounded-lg bg-[#F2FAF5]/80 border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                           Sueldo Base
                         </div>
-                        <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums mt-1">
+                        <div className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums mt-1">
                           {formatCentavos(reciboDetalle.recibo.sueldo_base_usado_centavos)}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
-                        <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                      <div className="rounded-lg bg-[#F2FAF5]/80 border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                           Percepciones
                         </div>
-                        <div className="text-sm font-semibold text-emerald-300 tabular-nums mt-1">
+                        <div className="text-sm font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums mt-1">
                           {formatCentavos(reciboDetalle.recibo.total_percepciones_centavos)}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
-                        <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                      <div className="rounded-lg bg-[#F2FAF5]/80 border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                           Deducciones
                         </div>
-                        <div className="text-sm font-semibold text-red-300 tabular-nums mt-1">
+                        <div className="text-sm font-semibold text-red-600 dark:text-red-300 tabular-nums mt-1">
                           {formatCentavos(reciboDetalle.recibo.total_deducciones_centavos)}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-indigo-500/10 border border-indigo-500/30 p-3">
-                        <div className="text-[11px] uppercase tracking-wider text-indigo-300">
+                      <div className="rounded-lg bg-emerald-50 border border-emerald-200 dark:bg-indigo-500/10 dark:border-indigo-500/30 p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-emerald-800 dark:text-indigo-300">
                           Neto a Pagar
                         </div>
-                        <div className="text-base font-semibold text-[#FAFAFA] tabular-nums mt-0.5">
+                        <div className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums mt-0.5">
                           {formatCentavos(reciboDetalle.recibo.neto_centavos)}
                         </div>
                       </div>
                     </div>
 
-                    {/* Partidas Percepciones / Deducciones */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                      <div className="rounded-lg border border-white/10 bg-[#18181B]/70 p-3.5 space-y-2">
-                        <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                          <span className="font-semibold text-emerald-300 uppercase tracking-wider text-[11px]">
+                      <div className="rounded-lg border border-emerald-950/10 bg-[#F7FCF9]/70 dark:border-white/10 dark:bg-[#18181B]/70 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between border-b border-emerald-950/10 dark:border-white/10 pb-2">
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider text-[11px]">
                             Percepciones
                           </span>
-                          <span className="text-[11px] text-[#A1A1AA] tabular-nums">
+                          <span className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                             {percepcionesDetalle.length} concepto(s)
                           </span>
                         </div>
@@ -860,25 +871,25 @@ export function RecibosImpresionView({ sucursales }: Props) {
                               className="flex items-center justify-between gap-2 py-0.5"
                             >
                               <span
-                                className="text-[#FAFAFA] truncate"
+                                className="text-[#0F1F18] dark:text-[#FAFAFA] truncate"
                                 title={p.motivo_ajuste ?? p.concepto}
                               >
                                 {p.concepto}
                                 {p.es_ajuste_manual && (
-                                  <span className="ml-1.5 text-[10px] text-amber-300 font-mono">
+                                  <span className="ml-1.5 text-[10px] text-amber-700 dark:text-amber-300 font-mono">
                                     [AJUSTE]
                                   </span>
                                 )}
                               </span>
                               <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                                <span className="text-[#FAFAFA]">
+                                <span className="text-[#0F1F18] dark:text-[#FAFAFA]">
                                   {formatCentavos(p.monto_centavos)}
                                 </span>
                                 {p.es_ajuste_manual && !reciboDetalle.recibo.congelado && (
                                   <button
                                     type="button"
                                     onClick={() => setEliminarPartidaId(p.id)}
-                                    className="text-red-400 hover:text-red-300 p-0.5 rounded hover:bg-red-500/10"
+                                    className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 p-0.5 rounded hover:bg-red-500/10"
                                     title="Eliminar ajuste auditado"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -890,17 +901,19 @@ export function RecibosImpresionView({ sucursales }: Props) {
                         </div>
                       </div>
 
-                      <div className="rounded-lg border border-white/10 bg-[#18181B]/70 p-3.5 space-y-2">
-                        <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                          <span className="font-semibold text-red-300 uppercase tracking-wider text-[11px]">
+                      <div className="rounded-lg border border-emerald-950/10 bg-[#F7FCF9]/70 dark:border-white/10 dark:bg-[#18181B]/70 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between border-b border-emerald-950/10 dark:border-white/10 pb-2">
+                          <span className="font-semibold text-red-600 dark:text-red-300 uppercase tracking-wider text-[11px]">
                             Deducciones
                           </span>
-                          <span className="text-[11px] text-[#A1A1AA] tabular-nums">
+                          <span className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                             {deduccionesDetalle.length} concepto(s)
                           </span>
                         </div>
                         {deduccionesDetalle.length === 0 ? (
-                          <div className="text-[#A1A1AA] py-2">Sin deducciones aplicadas.</div>
+                          <div className="text-[#52635B] dark:text-[#A1A1AA] py-2">
+                            Sin deducciones aplicadas.
+                          </div>
                         ) : (
                           <div className="space-y-1.5">
                             {deduccionesDetalle.map((p) => (
@@ -909,25 +922,25 @@ export function RecibosImpresionView({ sucursales }: Props) {
                                 className="flex items-center justify-between gap-2 py-0.5"
                               >
                                 <span
-                                  className="text-[#FAFAFA] truncate"
+                                  className="text-[#0F1F18] dark:text-[#FAFAFA] truncate"
                                   title={p.motivo_ajuste ?? p.concepto}
                                 >
                                   {p.concepto}
                                   {p.es_ajuste_manual && (
-                                    <span className="ml-1.5 text-[10px] text-amber-300 font-mono">
+                                    <span className="ml-1.5 text-[10px] text-amber-700 dark:text-amber-300 font-mono">
                                       [AJUSTE]
                                     </span>
                                   )}
                                 </span>
                                 <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                                  <span className="text-red-300">
+                                  <span className="text-red-600 dark:text-red-300">
                                     {formatCentavos(p.monto_centavos)}
                                   </span>
                                   {p.es_ajuste_manual && !reciboDetalle.recibo.congelado && (
                                     <button
                                       type="button"
                                       onClick={() => setEliminarPartidaId(p.id)}
-                                      className="text-red-400 hover:text-red-300 p-0.5 rounded hover:bg-red-500/10"
+                                      className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 p-0.5 rounded hover:bg-red-500/10"
                                       title="Eliminar ajuste auditado"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -941,25 +954,24 @@ export function RecibosImpresionView({ sucursales }: Props) {
                       </div>
                     </div>
 
-                    {/* Pie de dispersión */}
-                    <div className="border-t border-white/10 pt-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="border-t border-emerald-950/10 dark:border-white/10 pt-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
                       <div className="flex flex-wrap items-center gap-4 tabular-nums">
-                        <span className="inline-flex items-center gap-1.5 text-[#A1A1AA]">
-                          <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className="inline-flex items-center gap-1.5 text-[#52635B] dark:text-[#A1A1AA]">
+                          <CreditCard className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           Tarjeta:{" "}
-                          <strong className="text-[#FAFAFA]">
+                          <strong className="text-[#0F1F18] dark:text-[#FAFAFA]">
                             {formatCentavos(reciboDetalle.recibo.pago_tarjeta_centavos)}
                           </strong>
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-[#A1A1AA]">
-                          <Banknote className="w-3.5 h-3.5 text-amber-400" />
+                        <span className="inline-flex items-center gap-1.5 text-[#52635B] dark:text-[#A1A1AA]">
+                          <Banknote className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                           Sobre Efectivo:{" "}
-                          <strong className="text-amber-300">
+                          <strong className="text-amber-700 dark:text-amber-300">
                             {formatCentavos(reciboDetalle.recibo.pago_efectivo_centavos)}
                           </strong>
                         </span>
                       </div>
-                      <span className="text-[11px] text-[#A1A1AA]">
+                      <span className="text-[11px] text-[#52635B] dark:text-[#A1A1AA]">
                         Ajustes trazables vía bitácora (Candado 4)
                       </span>
                     </div>
@@ -972,10 +984,10 @@ export function RecibosImpresionView({ sucursales }: Props) {
           {subTab === "LOTES" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
               <section className={`${cardClass("overflow-hidden")} lg:col-span-5`}>
-                <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 text-xs text-[#A1A1AA] tabular-nums">
+                <div className="px-4 py-2.5 border-b border-emerald-950/10 dark:border-white/10 bg-[#F2FAF5]/70 dark:bg-[#18181B]/60 text-xs text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                   Historial de lotes de impresión ({lotes.length})
                 </div>
-                <div className="divide-y divide-white/5">
+                <div className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                   {lotes.length === 0 ? (
                     <EmptyState
                       title="Sin lotes generados"
@@ -995,31 +1007,31 @@ export function RecibosImpresionView({ sucursales }: Props) {
                           onClick={() => void apiEtapa4.obtenerLoteDetalle(l.id).then(setLoteDetalle)}
                           className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition ${
                             isSel
-                              ? "bg-indigo-500/12 border-l-2 border-l-indigo-500"
-                              : "hover:bg-[#18181B]/70"
+                              ? "bg-emerald-500/10 border-l-2 border-l-emerald-600 dark:bg-indigo-500/12 dark:border-l-indigo-500"
+                              : "hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/70"
                           }`}
                         >
                           <div className="min-w-0 flex-1 space-y-1.5">
-                            <div className="flex items-center gap-2 text-xs font-medium text-[#FAFAFA] tabular-nums">
+                            <div className="flex items-center gap-2 text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                               <span>Lote #{l.id}</span>
-                              <span className="text-[#A1A1AA] font-mono text-[11px]">
+                              <span className="text-[#52635B] dark:text-[#A1A1AA] font-mono text-[11px]">
                                 {l.formato}
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <div className="flex-1 h-1.5 rounded-full bg-[#18181B] overflow-hidden">
+                              <div className="flex-1 h-1.5 rounded-full bg-emerald-950/[0.06] dark:bg-[#18181B] overflow-hidden">
                                 <div
                                   className={`h-full ${
                                     l.estado === "INTERRUMPIDO"
                                       ? "bg-red-500"
                                       : l.estado === "COMPLETADO"
                                       ? "bg-emerald-500"
-                                      : "bg-indigo-500"
+                                      : "bg-teal-600 dark:bg-indigo-500"
                                   }`}
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
-                              <span className="text-[11px] text-[#A1A1AA] tabular-nums shrink-0">
+                              <span className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums shrink-0">
                                 {l.ultimo_indice_impreso}/{l.total_recibos}
                               </span>
                             </div>
@@ -1052,12 +1064,12 @@ export function RecibosImpresionView({ sucursales }: Props) {
                   />
                 ) : (
                   <div>
-                    <div className="px-4 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#18181B]/60">
+                    <div className="px-4 py-3.5 border-b border-emerald-950/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#F2FAF5]/70 dark:bg-[#18181B]/60">
                       <div>
-                        <h3 className="text-sm font-semibold text-[#FAFAFA] tabular-nums">
+                        <h3 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                           Lote #{loteDetalle.lote.id} · {loteDetalle.lote.formato}
                         </h3>
-                        <p className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
+                        <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] tabular-nums mt-0.5">
                           Impresos: {loteDetalle.lote.ultimo_indice_impreso} de{" "}
                           {loteDetalle.lote.total_recibos} recibo(s)
                         </p>
@@ -1082,7 +1094,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
 
                     <div className="overflow-x-auto max-h-[58vh] overflow-y-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                        <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                           <tr>
                             <th className="px-3.5 py-2.5">#</th>
                             <th className="px-3.5 py-2.5">Empleado</th>
@@ -1092,24 +1104,29 @@ export function RecibosImpresionView({ sucursales }: Props) {
                             <th className="px-3.5 py-2.5 text-right">Recuperación</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/5">
+                        <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                           {loteDetalle.items.map((it) => (
-                            <tr key={it.id} className="hover:bg-[#18181B]/50">
-                              <td className="px-3.5 py-2.5 font-mono text-[#A1A1AA] tabular-nums">
+                            <tr
+                              key={it.id}
+                              className="hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/50"
+                            >
+                              <td className="px-3.5 py-2.5 font-mono text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                                 {it.orden}
                               </td>
                               <td className="px-3.5 py-2.5">
-                                <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                                <span className="font-mono text-emerald-700 dark:text-indigo-400 mr-1.5 tabular-nums">
                                   {it.numero_empleado}
                                 </span>
-                                <span className="text-[#FAFAFA]">{it.nombre_completo}</span>
+                                <span className="text-[#0F1F18] dark:text-[#FAFAFA]">
+                                  {it.nombre_completo}
+                                </span>
                               </td>
                               <td className="px-3.5 py-2.5">
                                 <StatusBadge tone={schemeBadgeTone(it.esquema_pago_usado)}>
                                   {it.esquema_pago_usado}
                                 </StatusBadge>
                               </td>
-                              <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
+                              <td className="px-3.5 py-2.5 text-right text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                                 {formatCentavos(it.neto_centavos)}
                               </td>
                               <td className="px-3.5 py-2.5">
@@ -1137,7 +1154,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
                                   }
                                   className={btnClass("secondary", "sm")}
                                 >
-                                  <AlertTriangle className="w-3 h-3 text-amber-400" />
+                                  <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                                   Atasco (#{it.orden})
                                 </button>
                               </td>
@@ -1184,7 +1201,6 @@ export function RecibosImpresionView({ sucursales }: Props) {
         ]}
       />
 
-      {/* SlideDrawer para Agregar Ajuste Auditado */}
       <SlideDrawer
         open={drawerAjusteOpen && Boolean(reciboDetalle) && !reciboDetalle?.recibo.congelado}
         title="Agregar Ajuste Auditado"
@@ -1196,13 +1212,15 @@ export function RecibosImpresionView({ sucursales }: Props) {
         onClose={() => setDrawerAjusteOpen(false)}
       >
         <form onSubmit={(e) => void handleAgregarAjuste(e)} className="space-y-4">
-          <div className="rounded-lg bg-[#18181B] border border-white/10 p-3 text-xs text-[#A1A1AA]">
+          <div className="rounded-lg bg-[#F2FAF5] border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 p-3 text-xs text-[#52635B] dark:text-[#A1A1AA]">
             Regla de auditoría (Candado 4): nunca se sobrescribe el neto directo; cada ajuste crea
             una partida trazable con motivo obligatorio y recalcula Tarjeta vs. Efectivo.
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[#FAFAFA]">Naturaleza</label>
+            <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+              Naturaleza
+            </label>
             <select
               value={ajNat}
               onChange={(e) => setAjNat(e.target.value as "PERCEPCION" | "DEDUCCION")}
@@ -1214,7 +1232,9 @@ export function RecibosImpresionView({ sucursales }: Props) {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[#FAFAFA]">Concepto del ajuste</label>
+            <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+              Concepto del ajuste
+            </label>
             <input
               type="text"
               required
@@ -1226,7 +1246,9 @@ export function RecibosImpresionView({ sucursales }: Props) {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[#FAFAFA]">Monto ($ MXN)</label>
+            <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+              Monto ($ MXN)
+            </label>
             <input
               type="text"
               required
@@ -1238,7 +1260,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[#FAFAFA]">
+            <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
               Motivo obligatorio para bitácora
             </label>
             <textarea
@@ -1251,7 +1273,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-emerald-950/10 dark:border-white/10">
             <button
               type="button"
               onClick={() => setDrawerAjusteOpen(false)}

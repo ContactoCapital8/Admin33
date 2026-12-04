@@ -113,10 +113,10 @@ export function AnaliticaReportesView() {
     <div className="space-y-4">
       <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-indigo-400">
+          <div className="h-8 w-8 rounded-lg bg-[#F2FAF5] border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 flex items-center justify-center text-emerald-600 dark:text-indigo-400">
             <BarChart3 className="w-4 h-4" />
           </div>
-          <span className="text-xs text-[#A1A1AA]">Periodo analizado:</span>
+          <span className="text-xs text-[#52635B] dark:text-[#A1A1AA]">Periodo analizado:</span>
           <select
             value={periodoId ?? ""}
             onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
@@ -146,11 +146,13 @@ export function AnaliticaReportesView() {
       </div>
 
       {ultimoExcel && (
-        <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 dark:border-indigo-500/30 dark:bg-indigo-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 min-w-0">
-            <StatusBadge tone="indigo">Excel con fórmulas listo</StatusBadge>
-            <span className="font-mono text-[#FAFAFA] truncate">{ultimoExcel.ruta_archivo}</span>
-            <span className="text-[#A1A1AA] tabular-nums shrink-0">
+            <StatusBadge tone="emerald">Excel con fórmulas listo</StatusBadge>
+            <span className="font-mono text-[#0F1F18] dark:text-[#FAFAFA] truncate">
+              {ultimoExcel.ruta_archivo}
+            </span>
+            <span className="text-[#52635B] dark:text-[#A1A1AA] tabular-nums shrink-0">
               ({ultimoExcel.total_recibos} recibo(s))
             </span>
           </div>
@@ -188,20 +190,20 @@ export function AnaliticaReportesView() {
               sub={`${tablero.rotacion.bajas_totales} baja(s) · Rotación ${formatPctCentesimas(
                 tablero.rotacion.tasa_rotacion_centesimas_pct
               )}`}
-              icon={<Users className="w-3.5 h-3.5 text-indigo-400" />}
+              icon={<Users className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400" />}
             />
             <KpiCard
               label="Movimientos del Periodo"
               value={`+${tablero.rotacion.altas_en_periodo} / -${tablero.rotacion.bajas_en_periodo}`}
               sub="Altas vs Bajas en el rango del periodo"
-              icon={<Activity className="w-3.5 h-3.5 text-zinc-400" />}
+              icon={<Activity className="w-3.5 h-3.5 text-[#52635B] dark:text-zinc-400" />}
             />
             <KpiCard
               label="Cartera Préstamos Activa"
               value={formatCentavos(tablero.cartera_prestamos.saldo_activo_centavos)}
               sub={`${tablero.cartera_prestamos.folios_activos} activos · ${tablero.cartera_prestamos.folios_pausados} pausados`}
               accent="amber"
-              icon={<Wallet className="w-3.5 h-3.5 text-amber-400" />}
+              icon={<Wallet className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />}
             />
             <KpiCard
               label="Recuperado / Congelado Baja"
@@ -210,13 +212,13 @@ export function AnaliticaReportesView() {
                 tablero.cartera_prestamos.saldo_congelado_baja_centavos
               )}`}
               accent="emerald"
-              icon={<TrendingUp className="w-3.5 h-3.5 text-emerald-400" />}
+              icon={<TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
             />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <section className={`${cardClass("overflow-hidden")} lg:col-span-7`}>
-              <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+              <div className="px-4 py-2.5 border-b border-emerald-950/10 dark:border-white/10 bg-[#F2FAF5]/70 dark:bg-[#18181B]/60 text-xs font-semibold uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                 Costo de Nómina por Sucursal{" "}
                 {tablero.periodo_analizado_codigo ? `(${tablero.periodo_analizado_codigo})` : ""}
               </div>
@@ -228,7 +230,7 @@ export function AnaliticaReportesView() {
                   />
                 ) : (
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                    <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                       <tr>
                         <th className="px-3.5 py-2.5">Sucursal</th>
                         <th className="px-3.5 py-2.5 text-right">Emp.</th>
@@ -237,33 +239,36 @@ export function AnaliticaReportesView() {
                         <th className="px-3.5 py-2.5 w-36 text-right">% Costo</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5">
+                    <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                       {tablero.costo_por_sucursal.map((c) => {
                         const pctBar = Math.min(100, Math.round(c.participacion_centesimas_pct / 100));
                         return (
-                          <tr key={c.sucursal_id} className="hover:bg-[#18181B]/50">
-                            <td className="px-3.5 py-2.5 font-medium text-[#FAFAFA]">
+                          <tr
+                            key={c.sucursal_id}
+                            className="hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/50"
+                          >
+                            <td className="px-3.5 py-2.5 font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
                               {c.sucursal_nombre}
                             </td>
-                            <td className="px-3.5 py-2.5 text-right tabular-nums text-[#A1A1AA]">
+                            <td className="px-3.5 py-2.5 text-right tabular-nums text-[#52635B] dark:text-[#A1A1AA]">
                               {c.empleados_pagados}
                             </td>
-                            <td className="px-3.5 py-2.5 text-right font-semibold text-emerald-300 tabular-nums">
+                            <td className="px-3.5 py-2.5 text-right font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                               {formatCentavos(c.total_neto_centavos)}
                             </td>
-                            <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
+                            <td className="px-3.5 py-2.5 text-right text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                               {formatCentavos(c.total_tarjeta_centavos)} /{" "}
                               {formatCentavos(c.total_efectivo_centavos)}
                             </td>
                             <td className="px-3.5 py-2.5">
                               <div className="flex items-center justify-end gap-2">
-                                <div className="w-16 h-1.5 rounded-full bg-[#18181B] overflow-hidden">
+                                <div className="w-16 h-1.5 rounded-full bg-emerald-950/[0.06] dark:bg-[#18181B] overflow-hidden">
                                   <div
-                                    className="h-full bg-indigo-500"
+                                    className="h-full bg-teal-600 dark:bg-indigo-500"
                                     style={{ width: `${pctBar}%` }}
                                   />
                                 </div>
-                                <span className="text-indigo-300 w-14 text-right tabular-nums">
+                                <span className="text-teal-700 dark:text-indigo-300 w-14 text-right tabular-nums">
                                   {formatPctCentesimas(c.participacion_centesimas_pct)}
                                 </span>
                               </div>
@@ -278,7 +283,7 @@ export function AnaliticaReportesView() {
             </section>
 
             <section className={`${cardClass("overflow-hidden")} lg:col-span-5`}>
-              <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+              <div className="px-4 py-2.5 border-b border-emerald-950/10 dark:border-white/10 bg-[#F2FAF5]/70 dark:bg-[#18181B]/60 text-xs font-semibold uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                 Ausentismo e Incidencias por Sucursal
               </div>
               <div className="overflow-x-auto">
@@ -289,7 +294,7 @@ export function AnaliticaReportesView() {
                   />
                 ) : (
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                    <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                       <tr>
                         <th className="px-3.5 py-2.5">Sucursal</th>
                         <th className="px-3.5 py-2.5 text-right">Faltas</th>
@@ -298,20 +303,25 @@ export function AnaliticaReportesView() {
                         <th className="px-3.5 py-2.5 text-right">Ret.</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5">
+                    <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                       {tablero.ausentismo_por_sucursal.map((a) => (
-                        <tr key={a.sucursal_nombre} className="hover:bg-[#18181B]/50">
-                          <td className="px-3.5 py-2.5 text-[#FAFAFA]">{a.sucursal_nombre}</td>
-                          <td className="px-3.5 py-2.5 text-right text-red-300 tabular-nums">
+                        <tr
+                          key={a.sucursal_nombre}
+                          className="hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/50"
+                        >
+                          <td className="px-3.5 py-2.5 text-[#0F1F18] dark:text-[#FAFAFA]">
+                            {a.sucursal_nombre}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right text-red-600 dark:text-red-300 tabular-nums">
                             {formatCentesimas(a.faltas_centesimas)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right text-amber-300 tabular-nums">
+                          <td className="px-3.5 py-2.5 text-right text-amber-700 dark:text-amber-300 tabular-nums">
                             {formatCentesimas(a.permisos_sin_goce_centesimas)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
+                          <td className="px-3.5 py-2.5 text-right text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                             {formatCentesimas(a.incapacidades_centesimas)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
+                          <td className="px-3.5 py-2.5 text-right text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                             {a.retardos_count}
                           </td>
                         </tr>
@@ -324,11 +334,13 @@ export function AnaliticaReportesView() {
           </div>
 
           <section className={`${cardClass("p-4")} space-y-3`}>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
               Evolución Histórica de Costo de Nómina (Últimos Periodos)
             </h3>
             {tablero.evolucion_periodos.length === 0 ? (
-              <p className="text-xs text-[#A1A1AA]">Aún no hay periodos calculados.</p>
+              <p className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
+                Aún no hay periodos calculados.
+              </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 {tablero.evolucion_periodos.map((ev) => {
@@ -339,21 +351,26 @@ export function AnaliticaReportesView() {
                   return (
                     <div
                       key={ev.periodo_id}
-                      className="rounded-lg border border-white/10 bg-[#18181B] p-3.5 space-y-2"
+                      className="rounded-lg border border-emerald-950/10 bg-[#F2FAF5]/80 dark:border-white/10 dark:bg-[#18181B] p-3.5 space-y-2"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-indigo-400">{ev.codigo}</span>
+                        <span className="font-mono text-emerald-700 dark:text-indigo-400">
+                          {ev.codigo}
+                        </span>
                         <StatusBadge tone={ev.estado === "CERRADO" ? "amber" : "neutral"}>
                           {ev.estado}
                         </StatusBadge>
                       </div>
-                      <div className="text-base font-semibold text-[#FAFAFA] tabular-nums">
+                      <div className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                         {formatCentavos(ev.total_neto_centavos)}
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[#09090B] overflow-hidden">
-                        <div className="h-full bg-indigo-500" style={{ width: `${pct}%` }} />
+                      <div className="h-1.5 w-full rounded-full bg-emerald-950/[0.06] dark:bg-[#09090B] overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-600 to-teal-500 dark:bg-none dark:bg-indigo-500"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
-                      <div className="text-[11px] text-[#A1A1AA] tabular-nums">
+                      <div className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                         {ev.empleados_pagados} emp · Efec:{" "}
                         {formatCentavos(ev.total_efectivo_centavos)}
                       </div>
@@ -384,18 +401,20 @@ function KpiCard({
 }) {
   const cls =
     accent === "emerald"
-      ? "text-emerald-300"
+      ? "text-emerald-700 dark:text-emerald-300"
       : accent === "amber"
-      ? "text-amber-300"
-      : "text-[#FAFAFA]";
+      ? "text-amber-700 dark:text-amber-300"
+      : "text-[#0F1F18] dark:text-[#FAFAFA]";
   return (
     <div className={cardClass("p-4")}>
-      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
         <span>{label}</span>
         {icon}
       </div>
       <div className={`text-lg font-semibold mt-1.5 tabular-nums ${cls}`}>{value}</div>
-      <div className="text-[11px] text-[#A1A1AA] mt-0.5 tabular-nums">{sub}</div>
+      <div className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] mt-0.5 tabular-nums">
+        {sub}
+      </div>
     </div>
   );
 }

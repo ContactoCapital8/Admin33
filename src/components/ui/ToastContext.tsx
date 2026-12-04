@@ -66,20 +66,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => {
           const styles =
             t.tipo === "success"
-              ? "border-emerald-500/50 bg-zinc-900/95 text-emerald-200"
+              ? "border-emerald-200 bg-white/95 text-emerald-900 dark:border-emerald-500/50 dark:bg-zinc-900/95 dark:text-emerald-200"
               : t.tipo === "error"
-              ? "border-red-500/60 bg-red-950/95 text-red-100"
-              : "border-zinc-700 bg-zinc-900/95 text-zinc-100";
+              ? "border-red-200 bg-red-50/95 text-red-900 dark:border-red-500/60 dark:bg-red-950/95 dark:text-red-100"
+              : "border-emerald-950/15 bg-white/95 text-[#0F1F18] dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-100";
           const dot =
             t.tipo === "success"
-              ? "bg-emerald-400"
+              ? "bg-emerald-500 dark:bg-emerald-400"
               : t.tipo === "error"
-              ? "bg-red-400"
-              : "bg-sky-400";
+              ? "bg-red-500 dark:bg-red-400"
+              : "bg-teal-500 dark:bg-sky-400";
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto rounded-lg border px-4 py-3 shadow-2xl backdrop-blur flex items-start justify-between gap-3 text-xs ${styles}`}
+              className={`pointer-events-auto rounded-xl border px-4 py-3 shadow-lg shadow-emerald-950/10 dark:shadow-2xl backdrop-blur flex items-start justify-between gap-3 text-xs ${styles}`}
             >
               <div className="flex items-start gap-2.5">
                 <span className={`mt-1 h-2 w-2 rounded-full shrink-0 ${dot}`} />
@@ -88,7 +88,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => remove(t.id)}
-                className="text-zinc-400 hover:text-zinc-100 px-1 shrink-0"
+                className="text-[#52635B] hover:text-[#0F1F18] dark:text-zinc-400 dark:hover:text-zinc-100 px-1 shrink-0"
                 aria-label="Cerrar notificación"
               >
                 ×

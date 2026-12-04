@@ -82,35 +82,40 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[1px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-emerald-950/30 dark:bg-black/75 backdrop-blur-[1px] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
     >
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="w-full max-w-md rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden"
+        className="w-full max-w-md rounded-xl border border-emerald-950/15 dark:border-white/15 bg-white dark:bg-[#111114] shadow-2xl overflow-hidden"
       >
-        <div className="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
-          <h3 id="confirm-dialog-title" className="text-sm font-semibold text-zinc-100">
+        <div className="px-5 py-3.5 border-b border-emerald-950/10 dark:border-white/10 bg-[#F2FAF5]/80 dark:bg-[#18181B]/70 flex items-center justify-between">
+          <h3
+            id="confirm-dialog-title"
+            className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA]"
+          >
             {title}
           </h3>
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="text-xs text-zinc-400 hover:text-zinc-200 px-1.5 py-0.5 rounded"
+            className="text-xs text-[#52635B] hover:text-[#0F1F18] dark:text-zinc-400 dark:hover:text-zinc-200 px-1.5 py-0.5 rounded"
           >
             Esc
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5 text-xs text-zinc-300">
+        <div className="p-5 space-y-3.5 text-xs text-[#52635B] dark:text-zinc-300">
           {description && <div className="leading-relaxed">{description}</div>}
 
           {requireMotivo && (
             <div>
-              <label className="block text-xs text-zinc-400 mb-1.5">{motivoLabel} *</label>
+              <label className="block text-xs text-[#52635B] dark:text-zinc-400 mb-1.5">
+                {motivoLabel} *
+              </label>
               <input
                 ref={inputRef}
                 type="text"
@@ -122,12 +127,14 @@ export function ConfirmDialog({
                 placeholder={motivoPlaceholder}
                 className={inputClass()}
               />
-              {localError && <p className="text-red-300 text-[11px] mt-1">{localError}</p>}
+              {localError && (
+                <p className="text-red-600 dark:text-red-300 text-[11px] mt-1">{localError}</p>
+              )}
             </div>
           )}
         </div>
 
-        <div className="px-5 py-3 border-t border-zinc-800 bg-zinc-950/50 flex justify-end gap-2">
+        <div className="px-5 py-3 border-t border-emerald-950/10 dark:border-white/10 bg-[#F7FCF9] dark:bg-[#09090B]/60 flex justify-end gap-2">
           <button
             type="button"
             disabled={busy}

@@ -112,9 +112,9 @@ export function EmpleadoCombobox({
       />
 
       {open && !disabled && (
-        <div className="absolute z-40 mt-1 w-full rounded-md border border-zinc-700 bg-zinc-900 shadow-2xl max-h-56 overflow-y-auto divide-y divide-zinc-800/70">
+        <div className="absolute z-40 mt-1 w-full rounded-lg border border-emerald-950/15 dark:border-white/15 bg-white dark:bg-[#111114] shadow-xl shadow-emerald-950/10 dark:shadow-2xl max-h-56 overflow-y-auto divide-y divide-emerald-950/[0.06] dark:divide-white/5">
           {filtrados.length === 0 ? (
-            <div className="px-3 py-2.5 text-xs text-zinc-500">
+            <div className="px-3 py-2.5 text-xs text-[#52635B] dark:text-zinc-500">
               Sin coincidencias para &quot;{query}&quot;
             </div>
           ) : (
@@ -126,19 +126,23 @@ export function EmpleadoCombobox({
                   e.preventDefault();
                   selectItem(emp);
                 }}
-                className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+                className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${
                   idx === activeIdx
-                    ? "bg-emerald-500/20 text-emerald-100"
+                    ? "bg-emerald-500/12 text-emerald-900 dark:bg-indigo-500/15 dark:text-[#FAFAFA]"
                     : emp.id === value
-                    ? "bg-zinc-800/80 text-zinc-100"
-                    : "hover:bg-zinc-800 text-zinc-200"
+                    ? "bg-emerald-50/70 text-[#0F1F18] dark:bg-white/[0.06] dark:text-[#FAFAFA]"
+                    : "hover:bg-emerald-50/40 text-[#0F1F18] dark:hover:bg-white/[0.04] dark:text-[#FAFAFA]"
                 }`}
               >
                 <span className="truncate">
-                  <span className="font-mono text-emerald-300 mr-1.5">{emp.numero_empleado}</span>
+                  <span className="font-mono text-emerald-700 dark:text-indigo-400 mr-1.5 tabular-nums">
+                    {emp.numero_empleado}
+                  </span>
                   {emp.nombre_completo}
                 </span>
-                <span className="text-[11px] text-zinc-400 shrink-0">{emp.sucursal_nombre}</span>
+                <span className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] shrink-0">
+                  {emp.sucursal_nombre}
+                </span>
               </button>
             ))
           )}

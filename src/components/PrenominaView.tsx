@@ -181,7 +181,6 @@ export function PrenominaView({ sucursales }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Barra de periodo, filtros y acciones principales */}
       <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5">
           <select
@@ -216,7 +215,7 @@ export function PrenominaView({ sucursales }: Props) {
           </select>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#52635B] dark:text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={busqueda}
@@ -268,9 +267,9 @@ export function PrenominaView({ sucursales }: Props) {
       </div>
 
       {!esCerrado && criticasPendientes > 0 && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-red-200">
+        <div className="rounded-lg border border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs dark:text-red-200">
           <span className="flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+            <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
             <span>
               Hay <strong className="tabular-nums">{criticasPendientes}</strong> alerta(s)
               CRÍTICA(s) sin resolver. El cierre del periodo está bloqueado hasta validar o
@@ -298,47 +297,45 @@ export function PrenominaView({ sucursales }: Props) {
         </div>
       ) : (
         <>
-          {/* Tarjetas KPI de totales del periodo */}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <TotalCard
               label="Percepciones"
               value={formatCentavos(resumen.total_percepciones_centavos)}
-              icon={<TrendingUp className="w-3.5 h-3.5 text-emerald-400" />}
+              icon={<TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
             />
             <TotalCard
               label="Deducciones"
               value={formatCentavos(resumen.total_deducciones_centavos)}
-              icon={<TrendingDown className="w-3.5 h-3.5 text-red-400" />}
+              icon={<TrendingDown className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />}
             />
             <TotalCard
               label="Total Neto"
               value={formatCentavos(resumen.total_neto_centavos)}
               tone="indigo"
-              icon={<Wallet className="w-3.5 h-3.5 text-indigo-400" />}
+              icon={<Wallet className="w-3.5 h-3.5 text-teal-600 dark:text-indigo-400" />}
             />
             <TotalCard
               label="Dispersión Tarjeta"
               value={formatCentavos(resumen.total_tarjeta_centavos)}
               tone="emerald"
-              icon={<CreditCard className="w-3.5 h-3.5 text-emerald-400" />}
+              icon={<CreditCard className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
             />
             <TotalCard
               label="Sobres Efectivo"
               value={formatCentavos(resumen.total_efectivo_centavos)}
               tone="amber"
-              icon={<Banknote className="w-3.5 h-3.5 text-amber-400" />}
+              icon={<Banknote className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />}
             />
           </div>
 
-          {/* Sub-tabs */}
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#111114] border border-white/10 p-1">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#F2FAF5] border border-emerald-950/10 dark:bg-[#111114] dark:border-white/10 p-1">
             <button
               type="button"
               onClick={() => setSubTab("RECIBOS")}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 subTab === "RECIBOS"
-                  ? "bg-indigo-500 text-white"
-                  : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+                  ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs dark:bg-none dark:bg-indigo-500 dark:shadow-none"
+                  : "text-[#52635B] hover:text-[#0F1F18] hover:bg-white/70 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-[#18181B]"
               }`}
             >
               <Receipt className="w-3.5 h-3.5" />
@@ -350,8 +347,8 @@ export function PrenominaView({ sucursales }: Props) {
               onClick={() => setSubTab("ALERTAS")}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 subTab === "ALERTAS"
-                  ? "bg-indigo-500 text-white"
-                  : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+                  ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs dark:bg-none dark:bg-indigo-500 dark:shadow-none"
+                  : "text-[#52635B] hover:text-[#0F1F18] hover:bg-white/70 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-[#18181B]"
               }`}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
@@ -375,7 +372,7 @@ export function PrenominaView({ sucursales }: Props) {
                   />
                 ) : (
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                    <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                       <tr>
                         <th className="px-4 py-2.5">Empleado</th>
                         <th className="px-4 py-2.5">Sucursal</th>
@@ -387,7 +384,7 @@ export function PrenominaView({ sucursales }: Props) {
                         <th className="px-4 py-2.5 text-right">Detalle</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5">
+                    <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                       {recibosFiltrados.map((r) => {
                         const selected = reciboDetalle?.recibo.id === r.id;
                         return (
@@ -395,15 +392,17 @@ export function PrenominaView({ sucursales }: Props) {
                             key={r.id}
                             onClick={() => void handleSelectRecibo(r.id)}
                             className={`cursor-pointer transition ${
-                              selected ? "bg-indigo-500/12" : "hover:bg-[#18181B]/70"
+                              selected
+                                ? "bg-emerald-500/10 dark:bg-indigo-500/12"
+                                : "hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/70"
                             }`}
                           >
                             <td className="px-4 py-2.5">
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-indigo-400 tabular-nums">
+                                <span className="font-mono text-emerald-700 dark:text-indigo-400 tabular-nums">
                                   {r.numero_empleado}
                                 </span>
-                                <span className="font-medium text-[#FAFAFA]">
+                                <span className="font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
                                   {r.nombre_completo}
                                 </span>
                                 {r.estado_calculo === "CON_ALERTAS" && (
@@ -411,24 +410,26 @@ export function PrenominaView({ sucursales }: Props) {
                                 )}
                               </div>
                             </td>
-                            <td className="px-4 py-2.5 text-[#A1A1AA]">{r.sucursal_nombre}</td>
+                            <td className="px-4 py-2.5 text-[#52635B] dark:text-[#A1A1AA]">
+                              {r.sucursal_nombre}
+                            </td>
                             <td className="px-4 py-2.5">
                               <StatusBadge tone={schemeBadgeTone(r.esquema_pago_usado)}>
                                 {r.esquema_pago_usado}
                               </StatusBadge>
                             </td>
-                            <td className="px-4 py-2.5 text-right text-[#FAFAFA] tabular-nums">
+                            <td className="px-4 py-2.5 text-right text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                               {formatCentavos(r.total_percepciones_centavos)}
                             </td>
-                            <td className="px-4 py-2.5 text-right text-red-300 tabular-nums">
+                            <td className="px-4 py-2.5 text-right text-red-600 dark:text-red-300 tabular-nums">
                               {formatCentavos(r.total_deducciones_centavos)}
                             </td>
-                            <td className="px-4 py-2.5 text-right font-semibold text-emerald-300 tabular-nums">
+                            <td className="px-4 py-2.5 text-right font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                               {formatCentavos(r.neto_centavos)}
                             </td>
-                            <td className="px-4 py-2.5 text-right text-[11px] text-[#A1A1AA] tabular-nums">
+                            <td className="px-4 py-2.5 text-right text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                               T: {formatCentavos(r.pago_tarjeta_centavos)} · E:{" "}
-                              <span className="text-amber-300">
+                              <span className="text-amber-700 dark:text-amber-300">
                                 {formatCentavos(r.pago_efectivo_centavos)}
                               </span>
                             </td>
@@ -463,7 +464,7 @@ export function PrenominaView({ sucursales }: Props) {
               ) : (
                 <div className="overflow-x-auto max-h-[62vh] overflow-y-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                    <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                       <tr>
                         <th className="px-4 py-2.5">Severidad</th>
                         <th className="px-4 py-2.5">Código</th>
@@ -473,9 +474,12 @@ export function PrenominaView({ sucursales }: Props) {
                         <th className="px-4 py-2.5 text-right">Acciones</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5">
+                    <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                       {resumen.alertas.map((a) => (
-                        <tr key={a.id} className="hover:bg-[#18181B]/60">
+                        <tr
+                          key={a.id}
+                          className="hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/60"
+                        >
                           <td className="px-4 py-2.5 whitespace-nowrap">
                             <StatusBadge
                               tone={
@@ -489,14 +493,20 @@ export function PrenominaView({ sucursales }: Props) {
                               {a.severidad}
                             </StatusBadge>
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-[#A1A1AA]">{a.codigo}</td>
+                          <td className="px-4 py-2.5 font-mono text-[#52635B] dark:text-[#A1A1AA]">
+                            {a.codigo}
+                          </td>
                           <td className="px-4 py-2.5">
-                            <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                            <span className="font-mono text-emerald-700 dark:text-indigo-400 mr-1.5 tabular-nums">
                               {a.numero_empleado}
                             </span>
-                            <span className="text-[#FAFAFA]">{a.nombre_completo}</span>
+                            <span className="text-[#0F1F18] dark:text-[#FAFAFA]">
+                              {a.nombre_completo}
+                            </span>
                           </td>
-                          <td className="px-4 py-2.5 text-[#A1A1AA]">{a.mensaje}</td>
+                          <td className="px-4 py-2.5 text-[#52635B] dark:text-[#A1A1AA]">
+                            {a.mensaje}
+                          </td>
                           <td className="px-4 py-2.5">
                             {a.resuelta ? (
                               <StatusBadge tone="emerald">
@@ -540,7 +550,6 @@ export function PrenominaView({ sucursales }: Props) {
         </>
       )}
 
-      {/* SlideDrawer de inspección matemática del recibo */}
       <SlideDrawer
         open={reciboDetalle !== null}
         title={
@@ -558,50 +567,56 @@ export function PrenominaView({ sucursales }: Props) {
         {reciboDetalle && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
-                <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+              <div className="rounded-lg bg-[#F2FAF5]/80 border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                   Sueldo Base Usado
                 </div>
-                <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums mt-1">
+                <div className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums mt-1">
                   {formatCentavos(reciboDetalle.recibo.sueldo_base_usado_centavos)}
                 </div>
               </div>
-              <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
-                <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+              <div className="rounded-lg bg-[#F2FAF5]/80 border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                   Sueldo Diario
                 </div>
-                <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums mt-1">
+                <div className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums mt-1">
                   {formatCentavos(reciboDetalle.recibo.sueldo_diario_usado_centavos)}
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5 text-xs">
-              <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
-                <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Tarjeta</div>
-                <div className="text-sm font-semibold text-emerald-300 tabular-nums mt-1">
+              <div className="rounded-lg bg-[#F2FAF5]/80 border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
+                  Tarjeta
+                </div>
+                <div className="text-sm font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums mt-1">
                   {formatCentavos(reciboDetalle.recibo.pago_tarjeta_centavos)}
                 </div>
               </div>
-              <div className="rounded-lg bg-[#18181B] border border-white/10 p-3">
-                <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Efectivo</div>
-                <div className="text-sm font-semibold text-amber-300 tabular-nums mt-1">
+              <div className="rounded-lg bg-[#F2FAF5]/80 border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
+                  Efectivo
+                </div>
+                <div className="text-sm font-semibold text-amber-700 dark:text-amber-300 tabular-nums mt-1">
                   {formatCentavos(reciboDetalle.recibo.pago_efectivo_centavos)}
                 </div>
               </div>
-              <div className="rounded-lg bg-indigo-500/10 border border-indigo-500/30 p-3">
-                <div className="text-[11px] uppercase tracking-wider text-indigo-300">Neto</div>
-                <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums mt-1">
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 dark:bg-indigo-500/10 dark:border-indigo-500/30 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-emerald-800 dark:text-indigo-300">
+                  Neto
+                </div>
+                <div className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums mt-1">
                   {formatCentavos(reciboDetalle.recibo.neto_centavos)}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-lg border border-white/10 bg-[#18181B]/60 overflow-hidden">
-              <div className="px-3.5 py-2 border-b border-white/10 text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+            <div className="rounded-lg border border-emerald-950/10 bg-[#F7FCF9]/60 dark:border-white/10 dark:bg-[#18181B]/60 overflow-hidden">
+              <div className="px-3.5 py-2 border-b border-emerald-950/10 dark:border-white/10 text-[11px] font-semibold uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                 Partidas calculadas ({reciboDetalle.partidas.length})
               </div>
-              <div className="divide-y divide-white/5 text-xs">
+              <div className="divide-y divide-emerald-950/[0.06] dark:divide-white/5 text-xs">
                 {reciboDetalle.partidas.map((p) => (
                   <div
                     key={p.id}
@@ -611,15 +626,17 @@ export function PrenominaView({ sucursales }: Props) {
                       <span
                         className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
                           p.naturaleza === "PERCEPCION"
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-red-500/15 text-red-300"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                            : "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"
                         }`}
                       >
                         {p.naturaleza === "PERCEPCION" ? "+" : "-"}
                       </span>
-                      <span className="text-[#FAFAFA] truncate">{p.concepto}</span>
+                      <span className="text-[#0F1F18] dark:text-[#FAFAFA] truncate">
+                        {p.concepto}
+                      </span>
                     </div>
-                    <span className="text-[#FAFAFA] font-medium tabular-nums shrink-0">
+                    <span className="text-[#0F1F18] dark:text-[#FAFAFA] font-medium tabular-nums shrink-0">
                       {formatCentavos(p.monto_centavos)}
                     </span>
                   </div>
@@ -647,7 +664,7 @@ export function PrenominaView({ sucursales }: Props) {
               (acción irreversible).
             </p>
             {resumen && (
-              <div className="rounded-lg border border-white/10 bg-[#09090B] p-3 font-mono text-[11px] space-y-1 tabular-nums">
+              <div className="rounded-lg border border-emerald-950/10 bg-[#F2FAF5] dark:border-white/10 dark:bg-[#09090B] p-3 font-mono text-[11px] space-y-1 tabular-nums text-[#0F1F18] dark:text-[#FAFAFA]">
                 <div>Total Neto: {formatCentavos(resumen.total_neto_centavos)}</div>
                 <div>
                   Tarjeta: {formatCentavos(resumen.total_tarjeta_centavos)} · Efectivo:{" "}
@@ -693,16 +710,16 @@ function TotalCard({
 }) {
   const valueColor =
     tone === "emerald"
-      ? "text-emerald-300"
+      ? "text-emerald-700 dark:text-emerald-300"
       : tone === "amber"
-      ? "text-amber-300"
+      ? "text-amber-700 dark:text-amber-300"
       : tone === "indigo"
-      ? "text-indigo-300"
-      : "text-[#FAFAFA]";
+      ? "text-teal-700 dark:text-indigo-300"
+      : "text-[#0F1F18] dark:text-[#FAFAFA]";
 
   return (
     <div className={cardClass("p-3.5")}>
-      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
         <span>{label}</span>
         {icon}
       </div>

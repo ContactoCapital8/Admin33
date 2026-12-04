@@ -105,33 +105,33 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-start justify-center pt-[14vh] p-4"
+      className="fixed inset-0 z-50 bg-emerald-950/25 dark:bg-black/70 backdrop-blur-[2px] flex items-start justify-center pt-[14vh] p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-xl border border-white/15 bg-[#111114] shadow-2xl overflow-hidden"
+        className="w-full max-w-xl rounded-xl border border-emerald-950/15 dark:border-white/15 bg-white dark:bg-[#111114] shadow-2xl overflow-hidden"
       >
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-white/10">
-          <Search className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-emerald-950/10 dark:border-white/10">
+          <Search className="w-4 h-4 text-[#52635B] dark:text-[#A1A1AA] shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar empleado, número, sucursal o ir a una pantalla..."
-            className="w-full bg-transparent text-sm text-[#FAFAFA] placeholder:text-zinc-500 focus:outline-none"
+            className="w-full bg-transparent text-sm text-[#0F1F18] dark:text-[#FAFAFA] placeholder:text-[#52635B]/60 dark:placeholder:text-zinc-500 focus:outline-none"
           />
-          <kbd className="px-1.5 py-0.5 rounded bg-[#18181B] border border-white/10 font-mono text-[10px] text-[#A1A1AA]">
+          <kbd className="px-1.5 py-0.5 rounded bg-[#F2FAF5] dark:bg-[#18181B] border border-emerald-950/15 dark:border-white/10 font-mono text-[10px] text-[#52635B] dark:text-[#A1A1AA]">
             Esc
           </kbd>
         </div>
 
-        <div className="max-h-80 overflow-y-auto divide-y divide-white/[0.05]">
+        <div className="max-h-80 overflow-y-auto divide-y divide-emerald-950/[0.06] dark:divide-white/[0.05]">
           {entries.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#A1A1AA]">
+            <div className="p-8 text-center text-xs text-[#52635B] dark:text-[#A1A1AA]">
               Sin resultados para &quot;{query}&quot;
             </div>
           ) : (
@@ -148,17 +148,21 @@ export function CommandPalette({
                       onClose();
                     }}
                     className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-colors ${
-                      active ? "bg-indigo-500/15 text-[#FAFAFA]" : "hover:bg-white/[0.04]"
+                      active
+                        ? "bg-emerald-500/12 text-[#0F1F18] dark:bg-indigo-500/15 dark:text-[#FAFAFA]"
+                        : "hover:bg-emerald-50/50 dark:hover:bg-white/[0.04]"
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <ArrowRight className="w-3.5 h-3.5 text-indigo-400" />
-                      <span className="text-xs font-medium text-[#FAFAFA]">
+                      <ArrowRight className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400" />
+                      <span className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
                         {entry.screen.label}
                       </span>
-                      <span className="text-[11px] text-[#A1A1AA]">{entry.screen.grupo}</span>
+                      <span className="text-[11px] text-[#52635B] dark:text-[#A1A1AA]">
+                        {entry.screen.grupo}
+                      </span>
                     </div>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#18181B] border border-white/10 font-mono text-[10px] text-[#A1A1AA]">
+                    <kbd className="px-1.5 py-0.5 rounded bg-[#F2FAF5] dark:bg-[#18181B] border border-emerald-950/15 dark:border-white/10 font-mono text-[10px] text-[#52635B] dark:text-[#A1A1AA]">
                       {entry.screen.shortcut}
                     </kbd>
                   </button>
@@ -175,25 +179,27 @@ export function CommandPalette({
                     onClose();
                   }}
                   className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-colors ${
-                    active ? "bg-indigo-500/15" : "hover:bg-white/[0.04]"
+                    active
+                      ? "bg-emerald-500/12 dark:bg-indigo-500/15"
+                      : "hover:bg-emerald-50/50 dark:hover:bg-white/[0.04]"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <User className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
+                    <User className="w-3.5 h-3.5 text-[#52635B] dark:text-[#A1A1AA] shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-[#FAFAFA] truncate">
-                        <span className="font-mono text-indigo-300 mr-1.5 tabular-nums">
+                      <div className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA] truncate">
+                        <span className="font-mono text-emerald-700 dark:text-indigo-300 mr-1.5 tabular-nums">
                           {emp.numero_empleado}
                         </span>
                         {emp.nombre_completo}
                       </div>
-                      <div className="text-[11px] text-[#A1A1AA] truncate">
+                      <div className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] truncate">
                         {emp.sucursal_nombre} · {emp.puesto}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs font-mono tabular-nums text-[#FAFAFA]">
+                    <span className="text-xs font-mono tabular-nums text-[#0F1F18] dark:text-[#FAFAFA]">
                       {formatCentavos(emp.sueldo_base_vigente_centavos)}
                     </span>
                     <StatusBadge

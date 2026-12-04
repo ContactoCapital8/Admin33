@@ -75,7 +75,6 @@ export function IncidenciasView({ sucursales }: Props) {
   const [modo, setModo] = useState<"MANUAL" | "EXCEL">("MANUAL");
   const [showNuevoPeriodo, setShowNuevoPeriodo] = useState(false);
 
-  // Captura manual ágil
   const [empleadoId, setEmpleadoId] = useState<number>(0);
   const [tipo, setTipo] = useState<TipoIncidencia>("FALTA");
   const [fecha, setFecha] = useState(hoyIso());
@@ -83,7 +82,6 @@ export function IncidenciasView({ sucursales }: Props) {
   const [montoStr, setMontoStr] = useState("");
   const [descripcion, setDescripcion] = useState("");
 
-  // Pegado desde Excel (Ctrl+V)
   const [textoPegado, setTextoPegado] = useState("");
   const [preview, setPreview] = useState<PegadoPreview | null>(null);
 
@@ -142,7 +140,6 @@ export function IncidenciasView({ sucursales }: Props) {
     void cargarIncidencias();
   }, [cargarIncidencias]);
 
-  // Ajustar fecha por defecto al rango del periodo cuando cambia el periodo seleccionado
   useEffect(() => {
     if (!periodoActual) return;
     const hoy = hoyIso();
@@ -279,11 +276,10 @@ export function IncidenciasView({ sucursales }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Selector de Periodo */}
       <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-[#A1A1AA]">Periodo:</span>
+            <span className="text-xs text-[#52635B] dark:text-[#A1A1AA]">Periodo:</span>
             <select
               value={periodoId ?? ""}
               onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
@@ -326,14 +322,14 @@ export function IncidenciasView({ sucursales }: Props) {
           </button>
         </div>
 
-        <div className="inline-flex rounded-lg border border-white/10 bg-[#09090B] p-1 text-xs">
+        <div className="inline-flex rounded-lg border border-emerald-950/10 bg-[#F2FAF5] dark:border-white/10 dark:bg-[#09090B] p-1 text-xs">
           <button
             type="button"
             onClick={() => setModo("MANUAL")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
               modo === "MANUAL"
-                ? "bg-indigo-500 text-white"
-                : "text-[#A1A1AA] hover:text-[#FAFAFA]"
+                ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs dark:bg-none dark:bg-indigo-500 dark:shadow-none"
+                : "text-[#52635B] hover:text-[#0F1F18] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
@@ -344,8 +340,8 @@ export function IncidenciasView({ sucursales }: Props) {
             onClick={() => setModo("EXCEL")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
               modo === "EXCEL"
-                ? "bg-indigo-500 text-white"
-                : "text-[#A1A1AA] hover:text-[#FAFAFA]"
+                ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs dark:bg-none dark:bg-indigo-500 dark:shadow-none"
+                : "text-[#52635B] hover:text-[#0F1F18] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
             }`}
           >
             <ClipboardPaste className="w-3.5 h-3.5" />
@@ -374,8 +370,8 @@ export function IncidenciasView({ sucursales }: Props) {
       )}
 
       {periodoActual && esCerrado && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 flex items-center gap-2.5 text-xs text-amber-200">
-          <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+        <div className="rounded-lg border border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 p-3.5 flex items-center gap-2.5 text-xs dark:text-amber-200">
+          <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>
             El periodo <span className="font-mono font-semibold">{periodoActual.codigo}</span> está
             CERRADO. Las incidencias están en modo solo lectura.
@@ -390,7 +386,9 @@ export function IncidenciasView({ sucursales }: Props) {
         >
           <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
             <div className="sm:col-span-2">
-              <label className="block text-xs text-[#A1A1AA] mb-1">Empleado (buscar) *</label>
+              <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                Empleado (buscar) *
+              </label>
               <EmpleadoCombobox
                 empleados={empleados}
                 value={empleadoId}
@@ -400,7 +398,9 @@ export function IncidenciasView({ sucursales }: Props) {
             </div>
 
             <div>
-              <label className="block text-xs text-[#A1A1AA] mb-1">Tipo *</label>
+              <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                Tipo *
+              </label>
               <select
                 value={tipo}
                 onChange={(e) => setTipo(e.target.value as TipoIncidencia)}
@@ -415,7 +415,9 @@ export function IncidenciasView({ sucursales }: Props) {
             </div>
 
             <div>
-              <label className="block text-xs text-[#A1A1AA] mb-1">Fecha *</label>
+              <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                Fecha *
+              </label>
               <input
                 type="date"
                 required
@@ -431,7 +433,9 @@ export function IncidenciasView({ sucursales }: Props) {
 
             {tipo !== "BONO" && tipo !== "DESCUENTO" ? (
               <div>
-                <label className="block text-xs text-[#A1A1AA] mb-1">Cantidad (días/hrs)</label>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Cantidad (días/hrs)
+                </label>
                 <input
                   type="text"
                   value={cantidadStr}
@@ -442,20 +446,24 @@ export function IncidenciasView({ sucursales }: Props) {
               </div>
             ) : (
               <div>
-                <label className="block text-xs text-indigo-300 mb-1">Monto ($) *</label>
+                <label className="block text-xs text-teal-700 dark:text-indigo-300 mb-1">
+                  Monto ($) *
+                </label>
                 <input
                   type="text"
                   required
                   value={montoStr}
                   onChange={(e) => setMontoStr(e.target.value)}
                   placeholder="500.00"
-                  className={inputClass("w-full font-mono tabular-nums border-indigo-500/50")}
+                  className={inputClass(
+                    "w-full font-mono tabular-nums border-emerald-500/50 dark:border-indigo-500/50"
+                  )}
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs text-[#A1A1AA] mb-1">
+              <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
                 {tipo === "BONO" || tipo === "DESCUENTO" ? "Descripción" : "Monto Fijo ($) opc."}
               </label>
               {tipo === "BONO" || tipo === "DESCUENTO" ? (
@@ -479,7 +487,7 @@ export function IncidenciasView({ sucursales }: Props) {
           </div>
 
           {fechaFueraDePeriodo && (
-            <p className="text-[11px] text-amber-300 flex items-center gap-1.5 tabular-nums">
+            <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5 tabular-nums">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               Advertencia: la fecha {fecha} está fuera del rango del periodo (
               {periodoActual.fecha_inicio} al {periodoActual.fecha_fin}).
@@ -512,12 +520,12 @@ export function IncidenciasView({ sucursales }: Props) {
         <div className={`${cardClass("p-4")} space-y-3`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-[#FAFAFA]">
+              <h3 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
                 Importar Tabla desde Excel (Ctrl+V)
               </h3>
-              <p className="text-xs text-[#A1A1AA]">
+              <p className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
                 Columnas esperadas (tabuladas):{" "}
-                <span className="font-mono text-[#FAFAFA]">
+                <span className="font-mono text-[#0F1F18] dark:text-[#FAFAFA]">
                   numero_empleado | tipo | fecha | cantidad | monto | descripcion
                 </span>
               </p>
@@ -557,9 +565,9 @@ export function IncidenciasView({ sucursales }: Props) {
           />
 
           {preview && preview.filas.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-white/10 max-h-60 overflow-y-auto">
+            <div className="overflow-x-auto rounded-lg border border-emerald-950/10 dark:border-white/10 max-h-60 overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                   <tr>
                     <th className="px-3.5 py-2">Línea</th>
                     <th className="px-3.5 py-2">Empleado</th>
@@ -570,17 +578,19 @@ export function IncidenciasView({ sucursales }: Props) {
                     <th className="px-3.5 py-2">Validación</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
+                <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                   {preview.filas.map((f) => (
-                    <tr key={f.linea} className={f.valida ? "" : "bg-red-500/10"}>
-                      <td className="px-3.5 py-2 font-mono text-[#A1A1AA] tabular-nums">
+                    <tr key={f.linea} className={f.valida ? "" : "bg-red-50 dark:bg-red-500/10"}>
+                      <td className="px-3.5 py-2 font-mono text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                         {f.linea}
                       </td>
                       <td className="px-3.5 py-2">
-                        <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                        <span className="font-mono text-emerald-700 dark:text-indigo-400 mr-1.5 tabular-nums">
                           {f.numero_empleado}
                         </span>
-                        <span className="text-[#FAFAFA]">{f.nombre_empleado ?? ""}</span>
+                        <span className="text-[#0F1F18] dark:text-[#FAFAFA]">
+                          {f.nombre_empleado ?? ""}
+                        </span>
                       </td>
                       <td className="px-3.5 py-2 font-mono">{f.tipo}</td>
                       <td className="px-3.5 py-2 font-mono tabular-nums">{f.fecha}</td>
@@ -594,7 +604,7 @@ export function IncidenciasView({ sucursales }: Props) {
                         {f.valida ? (
                           <StatusBadge tone="emerald">OK</StatusBadge>
                         ) : (
-                          <span className="text-red-300">{f.error}</span>
+                          <span className="text-red-600 dark:text-red-300">{f.error}</span>
                         )}
                       </td>
                     </tr>
@@ -631,14 +641,15 @@ export function IncidenciasView({ sucursales }: Props) {
         </div>
       )}
 
-      {/* Tabla de incidencias */}
       {periodoActual && (
         <section className={cardClass("overflow-hidden")}>
-          <div className="px-4 py-3 border-b border-white/10 bg-[#18181B]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#A1A1AA] tabular-nums">
+          <div className="px-4 py-3 border-b border-emerald-950/10 dark:border-white/10 bg-[#F2FAF5]/70 dark:bg-[#18181B]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
               Incidencias registradas en{" "}
-              <strong className="text-[#FAFAFA] font-mono">{periodoActual.codigo}</strong> (
-              {incidencias.length})
+              <strong className="text-[#0F1F18] dark:text-[#FAFAFA] font-mono">
+                {periodoActual.codigo}
+              </strong>{" "}
+              ({incidencias.length})
             </span>
             {incidencias.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
@@ -669,7 +680,7 @@ export function IncidenciasView({ sucursales }: Props) {
           ) : (
             <div className="overflow-x-auto max-h-[54vh] overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                   <tr>
                     <th className="px-3.5 py-2.5">Fecha</th>
                     <th className="px-3.5 py-2.5">Empleado</th>
@@ -682,30 +693,39 @@ export function IncidenciasView({ sucursales }: Props) {
                     <th className="px-3.5 py-2.5 text-right">Acción</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
+                <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                   {incidencias.map((inc) => (
-                    <tr key={inc.id} className="hover:bg-[#18181B]/60">
-                      <td className="px-3.5 py-2.5 font-mono text-[#FAFAFA] tabular-nums">
+                    <tr
+                      key={inc.id}
+                      className="hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/60"
+                    >
+                      <td className="px-3.5 py-2.5 font-mono text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                         {inc.fecha}
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                        <span className="font-mono text-emerald-700 dark:text-indigo-400 mr-1.5 tabular-nums">
                           {inc.numero_empleado}
                         </span>
-                        <span className="text-[#FAFAFA]">{inc.nombre_completo}</span>
+                        <span className="text-[#0F1F18] dark:text-[#FAFAFA]">
+                          {inc.nombre_completo}
+                        </span>
                       </td>
-                      <td className="px-3.5 py-2.5 text-[#A1A1AA]">{inc.sucursal_nombre}</td>
+                      <td className="px-3.5 py-2.5 text-[#52635B] dark:text-[#A1A1AA]">
+                        {inc.sucursal_nombre}
+                      </td>
                       <td className="px-3.5 py-2.5">
                         <StatusBadge tone={incidenciaTone(inc.tipo)}>{inc.tipo}</StatusBadge>
                       </td>
-                      <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
+                      <td className="px-3.5 py-2.5 text-right text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                         {formatCentesimas(inc.cantidad_centesimas)}
                       </td>
-                      <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
+                      <td className="px-3.5 py-2.5 text-right text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                         {inc.monto_centavos > 0 ? formatCentavos(inc.monto_centavos) : "—"}
                       </td>
-                      <td className="px-3.5 py-2.5 text-[#A1A1AA]">{inc.descripcion || "—"}</td>
-                      <td className="px-3.5 py-2.5 font-mono text-[10px] text-[#A1A1AA]">
+                      <td className="px-3.5 py-2.5 text-[#52635B] dark:text-[#A1A1AA]">
+                        {inc.descripcion || "—"}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono text-[10px] text-[#52635B] dark:text-[#A1A1AA]">
                         {inc.origen}
                       </td>
                       <td className="px-3.5 py-2.5 text-right">
@@ -736,7 +756,6 @@ export function IncidenciasView({ sucursales }: Props) {
         ]}
       />
 
-      {/* SlideDrawer para Crear Nuevo Periodo */}
       <SlideDrawer
         open={showNuevoPeriodo}
         title="Nuevo Periodo de Nómina"
@@ -821,7 +840,7 @@ function NuevoPeriodoForm({
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Código *</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">Código *</label>
           <input
             type="text"
             required
@@ -832,7 +851,7 @@ function NuevoPeriodoForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Tipo *</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">Tipo *</label>
           <select
             value={tipoPeriodo}
             onChange={(e) => {
@@ -852,7 +871,9 @@ function NuevoPeriodoForm({
 
       <div className="grid grid-cols-3 gap-3">
         <div className="col-span-2 space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Nombre del periodo *</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+            Nombre del periodo *
+          </label>
           <input
             type="text"
             required
@@ -863,7 +884,7 @@ function NuevoPeriodoForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Días *</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">Días *</label>
           <input
             type="number"
             min={1}
@@ -877,7 +898,7 @@ function NuevoPeriodoForm({
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Inicio *</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">Inicio *</label>
           <input
             type="date"
             required
@@ -887,7 +908,7 @@ function NuevoPeriodoForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Fin *</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">Fin *</label>
           <input
             type="date"
             required
@@ -897,7 +918,9 @@ function NuevoPeriodoForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Fecha Pago *</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+            Fecha Pago *
+          </label>
           <input
             type="date"
             required
@@ -908,7 +931,7 @@ function NuevoPeriodoForm({
         </div>
       </div>
 
-      <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+      <div className="flex items-center justify-end gap-2 pt-3 border-t border-emerald-950/10 dark:border-white/10">
         <button type="button" onClick={onCancel} className={btnClass("secondary")}>
           Cancelar
         </button>

@@ -124,19 +124,21 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-emerald-950/30 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-2xl rounded-xl border border-white/10 bg-[#111114] shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-white/10 bg-[#18181B]/70 flex items-center justify-between">
+      <div className="w-full max-w-2xl rounded-xl border border-emerald-950/15 dark:border-white/10 bg-white dark:bg-[#111114] shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-emerald-950/10 dark:border-white/10 bg-[#F2FAF5]/80 dark:bg-[#18181B]/70 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-indigo-400">
+            <div className="h-8 w-8 rounded-lg bg-white border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 flex items-center justify-center text-emerald-600 dark:text-indigo-400">
               <UserPlus className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-[#FAFAFA]">Alta de Empleado</h2>
-              <p className="text-xs text-[#A1A1AA]">
+              <h2 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
+                Alta de Empleado
+              </h2>
+              <p className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
                 Crea el registro, su esquema de pago y su primer sueldo vigente atómicamente
               </p>
             </div>
@@ -156,20 +158,22 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
           className="p-5 space-y-4 max-h-[82vh] overflow-y-auto"
         >
           {error && (
-            <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">
+            <div className="rounded-lg border border-red-200 bg-red-50 text-red-800 dark:border-red-500/40 dark:bg-red-500/10 p-3 text-xs dark:text-red-200">
               {error}
             </div>
           )}
 
           {activas.length === 0 ? (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-xs dark:text-amber-200">
               Primero debes registrar al menos una sucursal activa en Sucursales.
             </div>
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">No. Empleado *</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    No. Empleado *
+                  </label>
                   <input
                     ref={numRef}
                     type="text"
@@ -181,7 +185,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs text-[#A1A1AA] mb-1">Nombre Completo *</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    Nombre Completo *
+                  </label>
                   <input
                     type="text"
                     required
@@ -195,7 +201,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">Sucursal *</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    Sucursal *
+                  </label>
                   <select
                     value={sucursalId}
                     onChange={(e) => setSucursalId(Number(e.target.value))}
@@ -209,7 +217,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">Puesto *</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    Puesto *
+                  </label>
                   <input
                     type="text"
                     required
@@ -220,7 +230,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">Fecha Ingreso *</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    Fecha Ingreso *
+                  </label>
                   <input
                     type="date"
                     required
@@ -231,9 +243,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-white/10">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-emerald-950/10 dark:border-white/10">
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
                     Sueldo Base Periodo ($) *
                   </label>
                   <input
@@ -245,15 +257,19 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     className={inputClass("w-full font-mono tabular-nums")}
                   />
                   {diarioEstimadoCentavos !== null ? (
-                    <p className="text-[11px] font-mono text-emerald-300 mt-1 tabular-nums">
+                    <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 mt-1 tabular-nums">
                       ≈ {formatCentavos(diarioEstimadoCentavos)} / día
                     </p>
                   ) : sueldoBasePesos.trim() ? (
-                    <p className="text-[11px] text-red-300 mt-1">Formato numérico inválido</p>
+                    <p className="text-[11px] text-red-600 dark:text-red-300 mt-1">
+                      Formato numérico inválido
+                    </p>
                   ) : null}
                 </div>
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">Días Periodo Ref.</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    Días Periodo Ref.
+                  </label>
                   <select
                     value={diasRef}
                     onChange={(e) => setDiasRef(e.target.value)}
@@ -266,7 +282,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">Esquema de Pago *</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    Esquema de Pago *
+                  </label>
                   <select
                     value={esquemaPago}
                     onChange={(e) => setEsquemaPago(e.target.value as EsquemaPago)}
@@ -283,7 +301,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {esquemaPago === "MIXTO" && (
                     <div>
-                      <label className="block text-xs text-indigo-300 mb-1">
+                      <label className="block text-xs text-teal-700 dark:text-indigo-300 mb-1">
                         Monto Fijo Tarjeta ($) *
                       </label>
                       <input
@@ -292,15 +310,21 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                         value={tarjetaFijaPesos}
                         onChange={(e) => setTarjetaFijaPesos(e.target.value)}
                         placeholder="2000.00"
-                        className={inputClass("w-full font-mono tabular-nums border-indigo-500/50")}
+                        className={inputClass(
+                          "w-full font-mono tabular-nums border-emerald-500/50 dark:border-indigo-500/50"
+                        )}
                       />
                       {tarjetaInvalida && (
-                        <p className="text-[11px] text-red-300 mt-1">Debe ser mayor a $0.00</p>
+                        <p className="text-[11px] text-red-600 dark:text-red-300 mt-1">
+                          Debe ser mayor a $0.00
+                        </p>
                       )}
                     </div>
                   )}
                   <div>
-                    <label className="block text-xs text-[#A1A1AA] mb-1">Banco</label>
+                    <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                      Banco
+                    </label>
                     <input
                       type="text"
                       value={banco}
@@ -310,7 +334,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-[#A1A1AA] mb-1">CLABE / Cuenta</label>
+                    <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                      CLABE / Cuenta
+                    </label>
                     <input
                       type="text"
                       value={clabe}
@@ -321,9 +347,11 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-white/10">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-emerald-950/10 dark:border-white/10">
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">CURP</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    CURP
+                  </label>
                   <input
                     type="text"
                     value={curp}
@@ -332,7 +360,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">RFC</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    RFC
+                  </label>
                   <input
                     type="text"
                     value={rfc}
@@ -341,7 +371,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#A1A1AA] mb-1">NSS</label>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    NSS
+                  </label>
                   <input
                     type="text"
                     value={nss}
@@ -352,7 +384,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
               </div>
 
               <div>
-                <label className="block text-xs text-[#A1A1AA] mb-1">Notas</label>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Notas
+                </label>
                 <input
                   type="text"
                   value={notas}
@@ -361,7 +395,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                 />
               </div>
 
-              <div className="pt-3 flex justify-end gap-2 border-t border-white/10">
+              <div className="pt-3 flex justify-end gap-2 border-t border-emerald-950/10 dark:border-white/10">
                 <button
                   type="button"
                   disabled={saving}

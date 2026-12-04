@@ -34,6 +34,7 @@ import type { TableroAnalitica } from "../types/etapa5";
 import { formatCentavos } from "../types/nucleo";
 import { btnClass, cardClass, LoadingBlock, StatusBadge } from "./ui/primitives";
 import { SlideDrawer } from "./ui/SlideDrawer";
+import { useTheme } from "./ui/ThemeContext";
 import { useToast } from "./ui/ToastContext";
 
 interface DashboardViewProps {
@@ -221,7 +222,35 @@ export function DashboardView({
   const [drawerAlerta, setDrawerAlerta] = useState<AlertaAccionable | null>(null);
   const [exportando, setExportando] = useState(false);
 
+  const { isDark } = useTheme();
   const { notifyError, notifySuccess } = useToast();
+
+  // Paleta dinámica para Recharts (Claro: Esmeralda & Verde Azulado sobre blanco | Oscuro: Índigo & Esmeralda)
+  const chartColors = useMemo(
+    () =>
+      isDark
+        ? {
+            grid: "rgba(255,255,255,0.06)",
+            axis: "rgba(255,255,255,0.1)",
+            tick: "#A1A1AA",
+            cursor: "rgba(255,255,255,0.04)",
+            tarjeta: "#6366F1",
+            efectivo: "#10B981",
+            trendStroke: "#6366F1",
+            trendFill: "#6366F1",
+          }
+        : {
+            grid: "rgba(15,31,24,0.08)",
+            axis: "rgba(15,31,24,0.14)",
+            tick: "#52635B",
+            cursor: "rgba(16,185,129,0.06)",
+            tarjeta: "#0D9488",
+            efectivo: "#10B981",
+            trendStroke: "#059669",
+            trendFill: "#10B981",
+          },
+    [isDark]
+  );
 
   const cargarDashboard = useCallback(async () => {
     setLoading(true);
@@ -260,7 +289,6 @@ export function DashboardView({
   const periodoActual = periodos.find((p) => p.id === periodoId) ?? null;
   const hayDatosReales = (resumen?.total_recibos ?? 0) > 0;
 
-  // Desactivar modo demo automáticamente si ya existen recibos reales
   useEffect(() => {
     if (hayDatosReales && demoMode) {
       setDemoMode(false);
@@ -412,14 +440,14 @@ export function DashboardView({
     return (
       <div className="space-y-4">
         <div className={cardClass("p-8 text-center space-y-4")}>
-          <div className="mx-auto w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+          <div className="mx-auto w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 dark:bg-indigo-500/15 dark:border-indigo-500/30 dark:text-indigo-400 flex items-center justify-center">
             <Sparkles className="w-5 h-5" />
           </div>
           <div className="space-y-1.5 max-w-lg mx-auto">
-            <h2 className="text-base font-semibold text-[#FAFAFA]">
+            <h2 className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
               Aún no hay recibos calculados en este periodo
             </h2>
-            <p className="text-xs text-[#A1A1AA] leading-relaxed">
+            <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] leading-relaxed">
               Cuando captures empleados, incidencias y ejecutes la pre-nómina verás aquí las
               gráficas de dispersión Efectivo vs. Tarjeta, tendencias, progreso de impresión y
               alertas de auditoría.
@@ -452,12 +480,13 @@ export function DashboardView({
           </div>
         </div>
 
-        {/* Mostrar al menos la cartera de préstamos si ya hubiera préstamos */}
         {tablero && tablero.cartera_prestamos.folios_activos > 0 && (
           <div className={cardClass("p-4 flex items-center justify-between")}>
             <div>
-              <div className="text-xs text-[#A1A1AA]">Cartera activa de préstamos</div>
-              <div className="text-xl font-semibold tabular-nums text-[#FAFAFA] mt-0.5">
+              <div className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
+                Cartera activa de préstamos
+              </div>
+              <div className="text-xl font-semibold tabular-nums text-[#0F1F18] dark:text-[#FAFAFA] mt-0.5">
                 {formatCentavos(tablero.cartera_prestamos.saldo_activo_centavos)}
               </div>
             </div>
@@ -488,9 +517,9 @@ export function DashboardView({
     <div className="space-y-4">
       {/* Banner si está en modo vista previa demo */}
       {activeData.esDemo && (
-        <div className="rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-indigo-200">
-            <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
+        <div className="rounded-xl border border-emerald-300/70 bg-emerald-50/90 text-emerald-900 dark:border-indigo-500/35 dark:bg-indigo-500/10 dark:text-indigo-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-emerald-600 dark:text-indigo-400 shrink-0" />
             <span>
               <strong>MODO VISTA PREVIA</strong> — Datos simulados en memoria para inspección visual;
               tu base SQLite permanece intacta.
@@ -509,10 +538,12 @@ export function DashboardView({
       {/* Cabecera contextual del periodo + acción rápida Excel */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="text-xs font-mono text-indigo-300 tabular-nums">
+          <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-indigo-300 tabular-nums">
             {activeData.periodoCodigo}
           </span>
-          <span className="text-sm font-medium text-[#FAFAFA]">{activeData.periodoNombre}</span>
+          <span className="text-sm font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+            {activeData.periodoNombre}
+          </span>
           <StatusBadge tone={activeData.periodoEstado === "CERRADO" ? "amber" : "emerald"}>
             {activeData.periodoEstado}
           </StatusBadge>
@@ -526,7 +557,7 @@ export function DashboardView({
               onClick={() => void handleExportarExcel()}
               className={btnClass("secondary", "sm")}
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               {exportando ? "Exportando..." : "Exportar Excel (.xlsx)"}
             </button>
             <button
@@ -534,7 +565,7 @@ export function DashboardView({
               onClick={() => onNavigateModulo("IMPRESION")}
               className={btnClass("secondary", "sm")}
             >
-              <Printer className="w-3.5 h-3.5 text-indigo-400" />
+              <Printer className="w-3.5 h-3.5 text-teal-600 dark:text-indigo-400" />
               Ir a Lote de Recibos
             </button>
           </div>
@@ -544,77 +575,83 @@ export function DashboardView({
       {/* Fila superior de 4 tarjetas KPI */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <div className={cardClass("p-4 space-y-2")}>
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-xs text-[#52635B] dark:text-[#A1A1AA]">
             <span>Total Neto del Periodo</span>
-            <Landmark className="w-4 h-4 text-indigo-400" />
+            <Landmark className="w-4 h-4 text-emerald-600 dark:text-indigo-400" />
           </div>
-          <div className="text-2xl font-semibold tracking-tight text-[#FAFAFA] tabular-nums">
+          <div className="text-2xl font-semibold tracking-tight text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
             {formatCentavos(activeData.totalNeto)}
           </div>
-          <div className="text-[11px] text-[#A1A1AA] tabular-nums flex justify-between pt-1 border-t border-white/[0.06]">
+          <div className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums flex justify-between pt-1.5 border-t border-emerald-950/[0.06] dark:border-white/[0.06]">
             <span>Percep: {formatCentavos(activeData.totalPercepciones)}</span>
             <span>Deduc: {formatCentavos(activeData.totalDeducciones)}</span>
           </div>
         </div>
 
         <div className={cardClass("p-4 space-y-2")}>
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-xs text-[#52635B] dark:text-[#A1A1AA]">
             <span>Efectivo para Sobres</span>
-            <Banknote className="w-4 h-4 text-emerald-400" />
+            <Banknote className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-2xl font-semibold tracking-tight text-[#FAFAFA] tabular-nums">
+          <div className="text-2xl font-semibold tracking-tight text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
             {formatCentavos(activeData.totalEfectivo)}
           </div>
-          <div className="text-[11px] text-[#A1A1AA] tabular-nums flex items-center justify-between pt-1 border-t border-white/[0.06]">
+          <div className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums flex items-center justify-between pt-1.5 border-t border-emerald-950/[0.06] dark:border-white/[0.06]">
             <span>{activeData.totalSobres} sobre(s) a armar</span>
-            <span className="text-indigo-300">
+            <span className="text-teal-700 dark:text-indigo-300 font-medium">
               Tarjeta: {formatCentavos(activeData.totalTarjeta)}
             </span>
           </div>
         </div>
 
         <div className={cardClass("p-4 space-y-2")}>
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-xs text-[#52635B] dark:text-[#A1A1AA]">
             <span>Dispersión Tarjeta / Cartera</span>
-            <CreditCard className="w-4 h-4 text-indigo-400" />
+            <CreditCard className="w-4 h-4 text-teal-600 dark:text-indigo-400" />
           </div>
-          <div className="text-2xl font-semibold tracking-tight text-[#FAFAFA] tabular-nums">
+          <div className="text-2xl font-semibold tracking-tight text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
             {formatCentavos(activeData.totalTarjeta)}
           </div>
-          <div className="text-[11px] text-[#A1A1AA] tabular-nums flex items-center justify-between pt-1 border-t border-white/[0.06]">
+          <div className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums flex items-center justify-between pt-1.5 border-t border-emerald-950/[0.06] dark:border-white/[0.06]">
             <span>Cartera préstamos: {formatCentavos(activeData.carteraActiva)}</span>
             <span>{activeData.foliosActivos} folios</span>
           </div>
         </div>
 
         <div className={cardClass("p-4 space-y-2")}>
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-xs text-[#52635B] dark:text-[#A1A1AA]">
             <span>Alertas de Auditoría</span>
             <ShieldAlert
               className={`w-4 h-4 ${
                 criticasCount > 0
-                  ? "text-red-400"
+                  ? "text-red-500 dark:text-red-400"
                   : activeData.alertas.length > 0
-                  ? "text-amber-400"
-                  : "text-emerald-400"
+                  ? "text-amber-500 dark:text-amber-400"
+                  : "text-emerald-600 dark:text-emerald-400"
               }`}
             />
           </div>
-          <div className="text-2xl font-semibold tracking-tight text-[#FAFAFA] tabular-nums">
+          <div className="text-2xl font-semibold tracking-tight text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
             {activeData.alertas.length}
           </div>
-          <div className="text-[11px] tabular-nums flex items-center justify-between pt-1 border-t border-white/[0.06]">
-            <span className={criticasCount > 0 ? "text-red-300" : "text-[#A1A1AA]"}>
+          <div className="text-[11px] tabular-nums flex items-center justify-between pt-1.5 border-t border-emerald-950/[0.06] dark:border-white/[0.06]">
+            <span
+              className={
+                criticasCount > 0
+                  ? "text-red-600 dark:text-red-300 font-medium"
+                  : "text-[#52635B] dark:text-[#A1A1AA]"
+              }
+            >
               {criticasCount} crítica(s)
             </span>
-            <span className="text-[#A1A1AA]">
+            <span className="text-[#52635B] dark:text-[#A1A1AA]">
               {activeData.alertas.length - criticasCount} advertencia(s)
             </span>
           </div>
         </div>
       </section>
 
-      {/* Bento Grid principal: Gráficas izquierda (8 cols) + Progreso y Alertas derecha (4 cols) */}
+      {/* Bento Grid principal */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {/* Columna de Gráficas */}
         <div className="xl:col-span-8 space-y-4">
@@ -622,16 +659,16 @@ export function DashboardView({
           <div className={cardClass("p-5 space-y-4")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                <h3 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
                   Dispersión por Sucursal: Efectivo vs. Tarjeta
                 </h3>
-                <p className="text-xs text-[#A1A1AA]">
+                <p className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
                   Desglose exacto del neto a pagar por sucursal en pesos mexicanos
                 </p>
               </div>
-              <div className="flex items-center gap-3 text-xs text-[#A1A1AA]">
+              <div className="flex items-center gap-3 text-xs text-[#52635B] dark:text-[#A1A1AA]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-indigo-500" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-teal-600 dark:bg-indigo-500" />
                   Tarjeta
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -644,15 +681,15 @@ export function DashboardView({
             <div className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={branchChartData} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis
                     dataKey="nombre"
-                    tick={{ fill: "#A1A1AA", fontSize: 11 }}
-                    axisLine={{ stroke: "rgba(255,255,255,0.1)" }}
+                    tick={{ fill: chartColors.tick, fontSize: 11 }}
+                    axisLine={{ stroke: chartColors.axis }}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: "#A1A1AA", fontSize: 11 }}
+                    tick={{ fill: chartColors.tick, fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(val: number) =>
@@ -660,24 +697,24 @@ export function DashboardView({
                     }
                   />
                   <Tooltip
-                    cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                    cursor={{ fill: chartColors.cursor }}
                     content={({ active, payload }) => {
                       if (!active || !payload || payload.length === 0) return null;
                       const d = payload[0].payload as (typeof branchChartData)[number];
                       return (
-                        <div className="rounded-lg border border-white/15 bg-[#18181B] px-3.5 py-2.5 shadow-xl text-xs space-y-1">
-                          <div className="font-semibold text-[#FAFAFA]">
+                        <div className="rounded-lg border border-emerald-950/15 bg-white text-[#0F1F18] dark:border-white/15 dark:bg-[#18181B] dark:text-[#FAFAFA] px-3.5 py-2.5 shadow-xl text-xs space-y-1">
+                          <div className="font-semibold">
                             {d.nombre} ({d.empleados} emp.)
                           </div>
-                          <div className="flex justify-between gap-4 tabular-nums text-indigo-300">
+                          <div className="flex justify-between gap-4 tabular-nums text-teal-700 dark:text-indigo-300">
                             <span>Tarjeta:</span>
                             <span>{formatCentavos(d.tarjetaCentavos)}</span>
                           </div>
-                          <div className="flex justify-between gap-4 tabular-nums text-emerald-300">
+                          <div className="flex justify-between gap-4 tabular-nums text-emerald-700 dark:text-emerald-300">
                             <span>Efectivo:</span>
                             <span>{formatCentavos(d.efectivoCentavos)}</span>
                           </div>
-                          <div className="flex justify-between gap-4 tabular-nums font-semibold text-[#FAFAFA] pt-1 border-t border-white/10">
+                          <div className="flex justify-between gap-4 tabular-nums font-semibold pt-1 border-t border-emerald-950/10 dark:border-white/10">
                             <span>Total:</span>
                             <span>{formatCentavos(d.tarjetaCentavos + d.efectivoCentavos)}</span>
                           </div>
@@ -685,8 +722,18 @@ export function DashboardView({
                       );
                     }}
                   />
-                  <Bar dataKey="tarjetaPesos" stackId="a" fill="#6366F1" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="efectivoPesos" stackId="a" fill="#10B981" radius={[4, 4, 0, 0]} />
+                  <Bar
+                    dataKey="tarjetaPesos"
+                    stackId="a"
+                    fill={chartColors.tarjeta}
+                    radius={[0, 0, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="efectivoPesos"
+                    stackId="a"
+                    fill={chartColors.efectivo}
+                    radius={[4, 4, 0, 0]}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -696,11 +743,11 @@ export function DashboardView({
           <div className={cardClass("p-5 space-y-3")}>
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-semibold text-[#FAFAFA] flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-indigo-400" />
+                <h3 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA] flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-indigo-400" />
                   Tendencia del Costo de Nómina
                 </h3>
-                <p className="text-xs text-[#A1A1AA]">
+                <p className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
                   Evolución del neto total en los últimos periodos registrados
                 </p>
               </div>
@@ -711,19 +758,19 @@ export function DashboardView({
                 <AreaChart data={trendChartData} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
                   <defs>
                     <linearGradient id="netoFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#6366F1" stopOpacity={0.32} />
-                      <stop offset="95%" stopColor="#6366F1" stopOpacity={0.0} />
+                      <stop offset="5%" stopColor={chartColors.trendFill} stopOpacity={0.3} />
+                      <stop offset="95%" stopColor={chartColors.trendFill} stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <CartesianGrid stroke={chartColors.grid} vertical={false} />
                   <XAxis
                     dataKey="codigo"
-                    tick={{ fill: "#A1A1AA", fontSize: 11 }}
-                    axisLine={{ stroke: "rgba(255,255,255,0.1)" }}
+                    tick={{ fill: chartColors.tick, fontSize: 11 }}
+                    axisLine={{ stroke: chartColors.axis }}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: "#A1A1AA", fontSize: 11 }}
+                    tick={{ fill: chartColors.tick, fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(val: number) =>
@@ -735,11 +782,11 @@ export function DashboardView({
                       if (!active || !payload || payload.length === 0) return null;
                       const d = payload[0].payload as (typeof trendChartData)[number];
                       return (
-                        <div className="rounded-lg border border-white/15 bg-[#18181B] px-3 py-2 shadow-xl text-xs space-y-1">
-                          <div className="font-mono font-semibold text-indigo-300">{d.codigo}</div>
-                          <div className="tabular-nums text-[#FAFAFA]">
-                            Neto: {formatCentavos(d.netoCentavos)}
+                        <div className="rounded-lg border border-emerald-950/15 bg-white text-[#0F1F18] dark:border-white/15 dark:bg-[#18181B] dark:text-[#FAFAFA] px-3 py-2 shadow-xl text-xs space-y-1">
+                          <div className="font-mono font-semibold text-emerald-700 dark:text-indigo-300">
+                            {d.codigo}
                           </div>
+                          <div className="tabular-nums">Neto: {formatCentavos(d.netoCentavos)}</div>
                         </div>
                       );
                     }}
@@ -747,7 +794,7 @@ export function DashboardView({
                   <Area
                     type="monotone"
                     dataKey="netoPesos"
-                    stroke="#6366F1"
+                    stroke={chartColors.trendStroke}
                     strokeWidth={2}
                     fill="url(#netoFill)"
                   />
@@ -757,16 +804,18 @@ export function DashboardView({
           </div>
         </div>
 
-        {/* Columna derecha: Progreso de revisión/impresión + Alertas accionables */}
+        {/* Columna derecha */}
         <div className="xl:col-span-4 space-y-4">
           {/* Progreso de revisión e impresión */}
           <div className={cardClass("p-5 space-y-4")}>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#FAFAFA]">Estado de Revisión y Lote</h3>
+              <h3 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
+                Estado de Revisión y Lote
+              </h3>
               <button
                 type="button"
                 onClick={() => onNavigateModulo("IMPRESION")}
-                className="text-xs text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+                className="text-xs text-emerald-700 hover:text-emerald-600 dark:text-indigo-400 dark:hover:text-indigo-300 inline-flex items-center gap-1 font-medium"
               >
                 Abrir <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
@@ -775,14 +824,16 @@ export function DashboardView({
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs tabular-nums">
-                  <span className="text-[#A1A1AA]">Recibos revisados / congelados</span>
-                  <span className="font-medium text-[#FAFAFA]">
+                  <span className="text-[#52635B] dark:text-[#A1A1AA]">
+                    Recibos revisados / congelados
+                  </span>
+                  <span className="font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
                     {activeData.revisadosCount} de {activeData.totalRecibos} ({pctRevisados}%)
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#18181B] overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-emerald-950/[0.06] dark:bg-[#18181B] overflow-hidden">
                   <div
-                    className="h-full bg-indigo-500 transition-all"
+                    className="h-full bg-teal-600 dark:bg-indigo-500 transition-all"
                     style={{ width: `${pctRevisados}%` }}
                   />
                 </div>
@@ -790,12 +841,12 @@ export function DashboardView({
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs tabular-nums">
-                  <span className="text-[#A1A1AA]">Avance de lote impreso</span>
-                  <span className="font-medium text-[#FAFAFA]">
+                  <span className="text-[#52635B] dark:text-[#A1A1AA]">Avance de lote impreso</span>
+                  <span className="font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
                     {activeData.impresosCount} de {activeData.totalRecibos} ({pctImpresos}%)
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#18181B] overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-emerald-950/[0.06] dark:bg-[#18181B] overflow-hidden">
                   <div
                     className="h-full bg-emerald-500 transition-all"
                     style={{ width: `${pctImpresos}%` }}
@@ -808,15 +859,19 @@ export function DashboardView({
           {/* Panel de alertas accionables */}
           <div className={cardClass("p-5 space-y-3")}>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#FAFAFA]">Alertas Accionables</h3>
+              <h3 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
+                Alertas Accionables
+              </h3>
               <StatusBadge tone={activeData.alertas.length === 0 ? "emerald" : "amber"}>
-                {activeData.alertas.length === 0 ? "Sin anomalías" : `${activeData.alertas.length} pendiente(s)`}
+                {activeData.alertas.length === 0
+                  ? "Sin anomalías"
+                  : `${activeData.alertas.length} pendiente(s)`}
               </StatusBadge>
             </div>
 
             {activeData.alertas.length === 0 ? (
-              <div className="rounded-lg border border-white/[0.06] bg-[#09090B]/60 p-4 flex items-center gap-3 text-xs text-[#A1A1AA]">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="rounded-lg border border-emerald-950/[0.08] bg-[#F2FAF5]/70 dark:border-white/[0.06] dark:bg-[#09090B]/60 p-4 flex items-center gap-3 text-xs text-[#52635B] dark:text-[#A1A1AA]">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>Sin pagos dobles, omisiones de préstamo ni variaciones críticas.</span>
               </div>
             ) : (
@@ -826,18 +881,22 @@ export function DashboardView({
                     key={al.id}
                     type="button"
                     onClick={() => setDrawerAlerta(al)}
-                    className="w-full text-left rounded-lg border border-white/[0.08] bg-[#18181B]/70 hover:bg-[#18181B] hover:border-indigo-500/40 p-3 transition-colors space-y-1.5"
+                    className="w-full text-left rounded-lg border border-emerald-950/10 bg-[#F7FCF9] hover:bg-[#EBF7F0] hover:border-emerald-500/40 dark:border-white/[0.08] dark:bg-[#18181B]/70 dark:hover:bg-[#18181B] dark:hover:border-indigo-500/40 p-3 transition-colors space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <StatusBadge tone={al.severidad === "CRITICA" ? "red" : "amber"}>
                         {al.origen} · {al.severidad}
                       </StatusBadge>
-                      <span className="font-mono text-[11px] text-indigo-300 tabular-nums">
+                      <span className="font-mono text-[11px] text-emerald-700 dark:text-indigo-300 tabular-nums">
                         {al.empleadoNumero}
                       </span>
                     </div>
-                    <div className="text-xs font-medium text-[#FAFAFA]">{al.titulo}</div>
-                    <p className="text-[11px] text-[#A1A1AA] line-clamp-2">{al.detalle}</p>
+                    <div className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+                      {al.titulo}
+                    </div>
+                    <p className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] line-clamp-2">
+                      {al.detalle}
+                    </p>
                   </button>
                 ))}
               </div>
@@ -846,7 +905,7 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Drawer lateral deslizable para inspeccionar alerta sin salir del Dashboard */}
+      {/* Drawer lateral deslizable */}
       <SlideDrawer
         open={drawerAlerta !== null}
         title={drawerAlerta?.titulo ?? "Detalle de alerta"}
@@ -881,7 +940,8 @@ export function DashboardView({
                 }}
                 className={btnClass("primary")}
               >
-                Ir a resolver en {drawerAlerta.destinoModulo === "AUDITOR" ? "Auditor Excel" : "Pre-nómina"}
+                Ir a resolver en{" "}
+                {drawerAlerta.destinoModulo === "AUDITOR" ? "Auditor Excel" : "Pre-nómina"}
               </button>
             </>
           )
@@ -889,23 +949,27 @@ export function DashboardView({
       >
         {drawerAlerta && (
           <div className="space-y-4 text-xs">
-            <div className="rounded-lg border border-white/10 bg-[#09090B] p-4 space-y-2">
+            <div className="rounded-lg border border-emerald-950/10 bg-[#F7FCF9] dark:border-white/10 dark:bg-[#09090B] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <StatusBadge tone={drawerAlerta.severidad === "CRITICA" ? "red" : "amber"}>
                   {drawerAlerta.severidad}
                 </StatusBadge>
-                <span className="font-mono text-indigo-300">{drawerAlerta.empleadoNumero}</span>
+                <span className="font-mono text-emerald-700 dark:text-indigo-300">
+                  {drawerAlerta.empleadoNumero}
+                </span>
               </div>
-              <p className="text-sm text-[#FAFAFA] leading-relaxed">{drawerAlerta.detalle}</p>
+              <p className="text-sm text-[#0F1F18] dark:text-[#FAFAFA] leading-relaxed">
+                {drawerAlerta.detalle}
+              </p>
               {drawerAlerta.montoCentavos !== undefined && (
-                <div className="pt-2 border-t border-white/10 font-mono tabular-nums text-amber-300">
+                <div className="pt-2 border-t border-emerald-950/10 dark:border-white/10 font-mono tabular-nums text-amber-700 dark:text-amber-300">
                   Monto involucrado: {formatCentavos(drawerAlerta.montoCentavos)}
                 </div>
               )}
             </div>
 
-            <div className="rounded-lg border border-white/10 bg-[#18181B]/60 p-3.5 flex items-start gap-2.5 text-[#A1A1AA]">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="rounded-lg border border-emerald-950/10 bg-[#F2FAF5] dark:border-white/10 dark:bg-[#18181B]/60 p-3.5 flex items-start gap-2.5 text-[#52635B] dark:text-[#A1A1AA]">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <p>
                 Ningún cálculo se modifica desde el tablero. Usa los botones inferiores para abrir
                 directamente el módulo correspondiente y resolver o validar la anomalía con motivo

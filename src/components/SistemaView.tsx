@@ -57,38 +57,40 @@ export function SistemaView() {
             value={`Conectado (v${health.app_version})`}
             ok={true}
             detail={health.offline_mode ? "100% Offline · Enteros en centavos" : "Desconocido"}
-            icon={<ShieldCheck className="w-4 h-4 text-emerald-400" />}
+            icon={<ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
           />
           <Card
             label="Integridad SQLite"
             value={health.integrity_ok ? "OK — Base íntegra" : "FALLO DE INTEGRIDAD"}
             ok={health.integrity_ok}
             detail={`PRAGMA integrity_check: ${health.integrity_message}`}
-            icon={<CheckCircle2 className="w-4 h-4 text-emerald-400" />}
+            icon={<CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
           />
           <Card
             label="Journal & Llaves Foráneas"
             value={`WAL: ${health.journal_mode.toUpperCase()} · FK: ${health.foreign_keys_enabled ? "ON" : "OFF"}`}
             ok={health.journal_mode.toLowerCase() === "wal" && health.foreign_keys_enabled}
             detail={`Esquema v${health.schema_version} (${health.applied_migrations} migración)`}
-            icon={<Database className="w-4 h-4 text-indigo-400" />}
+            icon={<Database className="w-4 h-4 text-teal-600 dark:text-indigo-400" />}
           />
           <Card
             label="Respaldos Rotativos"
             value={`${health.total_backups} respaldo(s) en disco`}
             ok={health.total_backups > 0}
             detail={health.last_backup_path ?? "Sin respaldo"}
-            icon={<HardDrive className="w-4 h-4 text-indigo-400" />}
+            icon={<HardDrive className="w-4 h-4 text-teal-600 dark:text-indigo-400" />}
           />
 
           <div className={`md:col-span-2 ${cardClass("p-4")} space-y-2 text-xs font-mono`}>
             <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-              <span className="text-[#A1A1AA]">Base de datos:</span>
-              <span className="text-[#FAFAFA] break-all">{health.db_path}</span>
+              <span className="text-[#52635B] dark:text-[#A1A1AA]">Base de datos:</span>
+              <span className="text-[#0F1F18] dark:text-[#FAFAFA] break-all">{health.db_path}</span>
             </div>
             <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-              <span className="text-[#A1A1AA]">Carpeta backups:</span>
-              <span className="text-[#FAFAFA] break-all">{health.backups_dir}</span>
+              <span className="text-[#52635B] dark:text-[#A1A1AA]">Carpeta backups:</span>
+              <span className="text-[#0F1F18] dark:text-[#FAFAFA] break-all">
+                {health.backups_dir}
+              </span>
             </div>
           </div>
         </section>
@@ -134,14 +136,16 @@ function Card({
   return (
     <div className={`${cardClass("p-4")} space-y-2`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] uppercase tracking-wider text-[#A1A1AA] flex items-center gap-1.5">
+        <span className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA] flex items-center gap-1.5">
           {icon}
           {label}
         </span>
         <StatusBadge tone={ok ? "emerald" : "red"}>{ok ? "OK" : "ALERTA"}</StatusBadge>
       </div>
-      <p className="text-base font-semibold text-[#FAFAFA] tabular-nums">{value}</p>
-      <p className="text-xs text-[#A1A1AA] font-mono break-all">{detail}</p>
+      <p className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
+        {value}
+      </p>
+      <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] font-mono break-all">{detail}</p>
     </div>
   );
 }

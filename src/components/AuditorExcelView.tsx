@@ -173,13 +173,12 @@ export function AuditorExcelView() {
 
   return (
     <div className="space-y-4">
-      {/* Barra superior */}
       <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-[#18181B] border border-white/10 flex items-center justify-center text-indigo-400">
+          <div className="h-8 w-8 rounded-lg bg-[#F2FAF5] border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 flex items-center justify-center text-emerald-600 dark:text-indigo-400">
             <FileSpreadsheet className="w-4 h-4" />
           </div>
-          <span className="text-xs text-[#A1A1AA]">Periodo a auditar:</span>
+          <span className="text-xs text-[#52635B] dark:text-[#A1A1AA]">Periodo a auditar:</span>
           <select
             value={periodoId ?? ""}
             onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : null)}
@@ -211,7 +210,6 @@ export function AuditorExcelView() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Columna izquierda: Drag & Drop + Pegado + Historial */}
         <div className="lg:col-span-5 space-y-4">
           <div
             onDragOver={(e) => {
@@ -220,17 +218,18 @@ export function AuditorExcelView() {
             }}
             onDragLeave={() => setDragOver(false)}
             onDrop={(e) => void handleDrop(e)}
-            className={`rounded-lg border-2 border-dashed p-5 text-center transition text-xs space-y-1.5 ${
+            className={`rounded-xl border-2 border-dashed p-5 text-center transition text-xs space-y-1.5 ${
               dragOver
-                ? "border-indigo-500 bg-indigo-500/10 text-indigo-200"
-                : "border-white/15 bg-[#111114] text-[#A1A1AA] hover:border-white/25"
+                ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-indigo-500 dark:bg-indigo-500/10 dark:text-indigo-200"
+                : "border-emerald-950/15 bg-white text-[#52635B] hover:border-emerald-500/40 dark:border-white/15 dark:bg-[#111114] dark:text-[#A1A1AA] dark:hover:border-white/25"
             }`}
           >
-            <Upload className="w-5 h-5 mx-auto text-indigo-400" />
+            <Upload className="w-5 h-5 mx-auto text-emerald-600 dark:text-indigo-400" />
             <div>
               Arrastra y suelta aquí el archivo{" "}
-              <span className="font-mono text-[#FAFAFA]">.xlsx</span> /{" "}
-              <span className="font-mono text-[#FAFAFA]">.xls</span> de contabilidad
+              <span className="font-mono text-[#0F1F18] dark:text-[#FAFAFA]">.xlsx</span> /{" "}
+              <span className="font-mono text-[#0F1F18] dark:text-[#FAFAFA]">.xls</span> de
+              contabilidad
             </div>
           </div>
 
@@ -239,14 +238,14 @@ export function AuditorExcelView() {
             className={`${cardClass("p-4")} space-y-3`}
           >
             <div className="flex items-start gap-2.5">
-              <ClipboardPaste className="w-4 h-4 text-indigo-400 mt-0.5 shrink-0" />
+              <ClipboardPaste className="w-4 h-4 text-emerald-600 dark:text-indigo-400 mt-0.5 shrink-0" />
               <div>
-                <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                <h3 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
                   Pegado directo desde Excel (Ctrl+V)
                 </h3>
-                <p className="text-xs text-[#A1A1AA] mt-0.5">
+                <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] mt-0.5">
                   Columnas esperadas:{" "}
-                  <span className="font-mono text-[#FAFAFA]">
+                  <span className="font-mono text-[#0F1F18] dark:text-[#FAFAFA]">
                     NUMERO | NOMBRE | SUELDO | PRESTAMO | NETO
                   </span>
                 </p>
@@ -272,8 +271,8 @@ export function AuditorExcelView() {
             </button>
 
             {historial.length > 0 && (
-              <div className="pt-3 border-t border-white/10 space-y-2">
-                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+              <div className="pt-3 border-t border-emerald-950/10 dark:border-white/10 space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                   <History className="w-3.5 h-3.5" />
                   Auditorías anteriores ({historial.length})
                 </div>
@@ -290,8 +289,8 @@ export function AuditorExcelView() {
                         }}
                         className={`w-full text-left px-3 py-2 rounded-md text-xs flex items-center justify-between gap-2 border transition ${
                           active
-                            ? "bg-indigo-500/12 border-indigo-500/40 text-[#FAFAFA]"
-                            : "bg-[#18181B]/70 border-white/10 text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B]"
+                            ? "bg-emerald-50 border-emerald-300 text-[#0F1F18] dark:bg-indigo-500/12 dark:border-indigo-500/40 dark:text-[#FAFAFA]"
+                            : "bg-[#F7FCF9] border-emerald-950/10 text-[#52635B] hover:text-[#0F1F18] hover:bg-emerald-50/60 dark:bg-[#18181B]/70 dark:border-white/10 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-[#18181B]"
                         }`}
                       >
                         <span className="truncate">{h.nombre_archivo}</span>
@@ -307,7 +306,6 @@ export function AuditorExcelView() {
           </form>
         </div>
 
-        {/* Columna derecha: Resultado y tabla comparativa */}
         <section className={`${cardClass("overflow-hidden")} lg:col-span-7`}>
           {!resultado ? (
             <EmptyState
@@ -316,12 +314,12 @@ export function AuditorExcelView() {
             />
           ) : (
             <div>
-              <div className="px-4 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#18181B]/60">
+              <div className="px-4 py-3.5 border-b border-emerald-950/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#F2FAF5]/70 dark:bg-[#18181B]/60">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                  <h3 className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
                     {resultado.conciliacion.nombre_archivo}
                   </h3>
-                  <p className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
+                  <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] tabular-nums mt-0.5">
                     {resultado.conciliacion.total_filas} fila(s) analizadas ·{" "}
                     <span className="font-mono">{resultado.conciliacion.origen}</span>
                   </p>
@@ -342,42 +340,41 @@ export function AuditorExcelView() {
                 </StatusBadge>
               </div>
 
-              {/* Resumen KPI de la conciliación */}
-              <div className="grid grid-cols-3 gap-3 p-4 border-b border-white/10 bg-[#09090B]/40">
-                <div className="rounded-md bg-[#18181B] border border-white/10 px-3 py-2">
-                  <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+              <div className="grid grid-cols-3 gap-3 p-4 border-b border-emerald-950/10 dark:border-white/10 bg-[#F7FCF9]/60 dark:bg-[#09090B]/40">
+                <div className="rounded-md bg-white border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                     Filas Excel
                   </div>
-                  <div className="text-base font-semibold text-[#FAFAFA] tabular-nums mt-0.5">
+                  <div className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums mt-0.5">
                     {resultado.conciliacion.total_filas}
                   </div>
                 </div>
-                <div className="rounded-md bg-[#18181B] border border-white/10 px-3 py-2">
-                  <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                <div className="rounded-md bg-white border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                     Hallazgos
                   </div>
                   <div
                     className={`text-base font-semibold tabular-nums mt-0.5 ${
                       resultado.conciliacion.total_discrepancias === 0
-                        ? "text-emerald-300"
-                        : "text-red-300"
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : "text-red-600 dark:text-red-300"
                     }`}
                   >
                     {resultado.conciliacion.total_discrepancias}
                   </div>
                 </div>
-                <div className="rounded-md bg-[#18181B] border border-white/10 px-3 py-2">
-                  <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                <div className="rounded-md bg-white border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
                     Coincidencia
                   </div>
-                  <div className="text-base font-semibold text-indigo-300 tabular-nums mt-0.5">
+                  <div className="text-base font-semibold text-teal-700 dark:text-indigo-300 tabular-nums mt-0.5">
                     {coincidenciaPct}%
                   </div>
                 </div>
               </div>
 
               {resultado.hallazgos.length > 0 && (
-                <div className="px-4 py-2.5 border-b border-white/10 flex flex-wrap gap-1.5 bg-[#18181B]/30">
+                <div className="px-4 py-2.5 border-b border-emerald-950/10 dark:border-white/10 flex flex-wrap gap-1.5 bg-[#F2FAF5]/40 dark:bg-[#18181B]/30">
                   <button
                     type="button"
                     onClick={() => setFiltroTipo("TODOS")}
@@ -408,7 +405,7 @@ export function AuditorExcelView() {
                   />
                 ) : (
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                    <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                       <tr>
                         <th className="px-3.5 py-2.5">Hallazgo</th>
                         <th className="px-3.5 py-2.5">Empleado</th>
@@ -418,36 +415,45 @@ export function AuditorExcelView() {
                         <th className="px-3.5 py-2.5">Detalle</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5">
+                    <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                       {hallazgosFiltrados.map((h) => {
                         const diff = h.monto_excel_centavos - h.monto_sistema_centavos;
                         return (
-                          <tr key={h.id} className="hover:bg-[#18181B]/60">
+                          <tr
+                            key={h.id}
+                            className="hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/60"
+                          >
                             <td className="px-3.5 py-2.5 whitespace-nowrap">
                               <StatusBadge tone={findingBadgeTone(h.tipo_hallazgo)}>
                                 {h.tipo_hallazgo}
                               </StatusBadge>
                             </td>
                             <td className="px-3.5 py-2.5">
-                              <span className="font-mono text-indigo-400 mr-1.5 tabular-nums">
+                              <span className="font-mono text-emerald-700 dark:text-indigo-400 mr-1.5 tabular-nums">
                                 {h.numero_empleado_raw}
                               </span>
-                              <span className="text-[#FAFAFA]">{h.nombre_raw}</span>
+                              <span className="text-[#0F1F18] dark:text-[#FAFAFA]">
+                                {h.nombre_raw}
+                              </span>
                             </td>
-                            <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] tabular-nums">
+                            <td className="px-3.5 py-2.5 text-right text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                               {formatCentavos(h.monto_sistema_centavos)}
                             </td>
-                            <td className="px-3.5 py-2.5 text-right text-amber-300 tabular-nums">
+                            <td className="px-3.5 py-2.5 text-right text-amber-700 dark:text-amber-300 tabular-nums">
                               {formatCentavos(h.monto_excel_centavos)}
                             </td>
                             <td
                               className={`px-3.5 py-2.5 text-right font-semibold tabular-nums ${
-                                diff === 0 ? "text-[#A1A1AA]" : "text-red-300"
+                                diff === 0
+                                  ? "text-[#52635B] dark:text-[#A1A1AA]"
+                                  : "text-red-600 dark:text-red-300"
                               }`}
                             >
                               {diff > 0 ? `+${formatCentavos(diff)}` : formatCentavos(diff)}
                             </td>
-                            <td className="px-3.5 py-2.5 text-[#A1A1AA]">{h.detalle}</td>
+                            <td className="px-3.5 py-2.5 text-[#52635B] dark:text-[#A1A1AA]">
+                              {h.detalle}
+                            </td>
                           </tr>
                         );
                       })}

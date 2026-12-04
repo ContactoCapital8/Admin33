@@ -256,54 +256,52 @@ export function PrestamosView() {
 
   return (
     <div className="space-y-4">
-      {/* Barra KPI resumen cartera filtrada */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className={cardClass("p-3.5")}>
-          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
             <span>Saldo Pendiente Cartera</span>
-            <Wallet className="w-3.5 h-3.5 text-amber-400" />
+            <Wallet className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
           </div>
-          <div className="text-lg font-semibold text-amber-300 tabular-nums mt-1">
+          <div className="text-lg font-semibold text-amber-700 dark:text-amber-300 tabular-nums mt-1">
             {formatCentavos(resumenCartera.totalPendiente)}
           </div>
         </div>
         <div className={cardClass("p-3.5")}>
-          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
             <span>Capital Recuperado</span>
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-lg font-semibold text-emerald-300 tabular-nums mt-1">
+          <div className="text-lg font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums mt-1">
             {formatCentavos(resumenCartera.totalAbonado)}
           </div>
         </div>
         <div className={cardClass("p-3.5")}>
-          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
             <span>Total Otorgado (filtro)</span>
-            <Banknote className="w-3.5 h-3.5 text-indigo-400" />
+            <Banknote className="w-3.5 h-3.5 text-teal-600 dark:text-indigo-400" />
           </div>
-          <div className="text-lg font-semibold text-[#FAFAFA] tabular-nums mt-1">
+          <div className="text-lg font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums mt-1">
             {formatCentavos(resumenCartera.totalOtorgado)}
           </div>
         </div>
         <div className={cardClass("p-3.5")}>
-          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+          <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
             <span>Folios Activos / Pausados</span>
-            <PauseCircle className="w-3.5 h-3.5 text-zinc-400" />
+            <PauseCircle className="w-3.5 h-3.5 text-[#52635B] dark:text-zinc-400" />
           </div>
-          <div className="text-lg font-semibold text-[#FAFAFA] tabular-nums mt-1">
+          <div className="text-lg font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums mt-1">
             {resumenCartera.activosCount}{" "}
-            <span className="text-xs font-normal text-[#A1A1AA]">
+            <span className="text-xs font-normal text-[#52635B] dark:text-[#A1A1AA]">
               activos · {resumenCartera.pausadosCount} pausados
             </span>
           </div>
         </div>
       </div>
 
-      {/* Barra de búsqueda, filtro y botón de creación */}
       <div className={`${cardClass("p-3.5")} flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#52635B] dark:text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchRef}
               type="text"
@@ -336,18 +334,17 @@ export function PrestamosView() {
         </button>
       </div>
 
-      {/* Vista dividida principal */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <section
           className={`${cardClass("overflow-hidden flex flex-col max-h-[68vh]")} lg:col-span-5`}
         >
-          <div className="px-4 py-2.5 border-b border-white/10 bg-[#18181B]/60 flex justify-between text-xs text-[#A1A1AA]">
+          <div className="px-4 py-2.5 border-b border-emerald-950/10 dark:border-white/10 bg-[#F2FAF5]/70 dark:bg-[#18181B]/60 flex justify-between text-xs text-[#52635B] dark:text-[#A1A1AA]">
             <span className="tabular-nums">
               {loading ? "Cargando..." : `${filtrados.length} préstamo(s) / vale(s)`}
             </span>
             <span className="font-mono text-[11px]">↑ ↓ navegar</span>
           </div>
-          <div className="divide-y divide-white/5 overflow-y-auto flex-1">
+          <div className="divide-y divide-emerald-950/[0.06] dark:divide-white/5 overflow-y-auto flex-1">
             {loading && prestamos.length === 0 ? (
               <LoadingBlock text="Cargando cartera de préstamos..." />
             ) : filtrados.length === 0 ? (
@@ -382,52 +379,53 @@ export function PrestamosView() {
                     }}
                     type="button"
                     onClick={() => setSelectedId(p.id)}
-                    className={`w-full text-left px-4 py-3 transition space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
+                    className={`w-full text-left px-4 py-3 transition space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500 dark:focus-visible:ring-indigo-500 ${
                       selected
-                        ? "bg-indigo-500/12 border-l-2 border-l-indigo-500"
-                        : "hover:bg-[#18181B]/70"
+                        ? "bg-emerald-500/10 border-l-2 border-l-emerald-600 dark:bg-indigo-500/12 dark:border-l-indigo-500"
+                        : "hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/70"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs text-indigo-400 tabular-nums">
+                          <span className="font-mono text-xs text-emerald-700 dark:text-indigo-400 tabular-nums">
                             {p.folio}
                           </span>
                           <StatusBadge tone="neutral">{p.tipo}</StatusBadge>
                         </div>
-                        <div className="text-sm font-medium text-[#FAFAFA] mt-1 truncate">
-                          <span className="text-[#A1A1AA] font-mono text-xs mr-1.5 tabular-nums">
+                        <div className="text-sm font-medium text-[#0F1F18] dark:text-[#FAFAFA] mt-1 truncate">
+                          <span className="text-[#52635B] dark:text-[#A1A1AA] font-mono text-xs mr-1.5 tabular-nums">
                             {p.numero_empleado}
                           </span>
                           {p.nombre_completo}
                         </div>
                       </div>
                       <div className="text-right shrink-0 space-y-1">
-                        <div className="text-sm font-semibold text-[#FAFAFA] tabular-nums">
+                        <div className="text-sm font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                           {formatCentavos(p.saldo_pendiente_centavos)}
                         </div>
                         <EstadoPrestamoBadge estado={p.estado} />
                       </div>
                     </div>
 
-                    {/* Micro-visualización de progreso pagado vs pendiente dentro de la fila */}
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] text-[#A1A1AA] tabular-nums">
+                      <div className="flex items-center justify-between text-[11px] text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                         <span>
                           Pagado {formatCentavos(p.total_abonado_centavos)} de{" "}
                           {formatCentavos(p.monto_total_centavos)}
                         </span>
-                        <span className="text-[#FAFAFA] font-medium">{rowPct}%</span>
+                        <span className="text-[#0F1F18] dark:text-[#FAFAFA] font-medium">
+                          {rowPct}%
+                        </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[#18181B] overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-emerald-950/[0.06] dark:bg-[#18181B] overflow-hidden">
                         <div
                           className={`h-full transition-all ${
                             p.estado === "LIQUIDADO"
                               ? "bg-emerald-500"
                               : p.estado === "PAUSADO"
                               ? "bg-amber-500"
-                              : "bg-indigo-500"
+                              : "bg-teal-600 dark:bg-indigo-500"
                           }`}
                           style={{ width: `${rowPct}%` }}
                         />
@@ -448,24 +446,24 @@ export function PrestamosView() {
             />
           ) : (
             <div className="p-5 space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-emerald-950/10 dark:border-white/10 pb-4">
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-sm text-indigo-400 tabular-nums">
+                    <span className="font-mono text-sm text-emerald-700 dark:text-indigo-400 tabular-nums">
                       {estadoCuenta.prestamo.folio}
                     </span>
                     <StatusBadge tone="neutral">{estadoCuenta.prestamo.tipo}</StatusBadge>
                     <EstadoPrestamoBadge estado={estadoCuenta.prestamo.estado} />
                   </div>
-                  <h2 className="text-base font-semibold text-[#FAFAFA] mt-1.5">
-                    <span className="font-mono text-sm text-[#A1A1AA] mr-2 tabular-nums">
+                  <h2 className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA] mt-1.5">
+                    <span className="font-mono text-sm text-[#52635B] dark:text-[#A1A1AA] mr-2 tabular-nums">
                       {estadoCuenta.prestamo.numero_empleado}
                     </span>
                     {estadoCuenta.prestamo.nombre_completo}
                   </h2>
-                  <p className="text-xs text-[#A1A1AA] mt-0.5 tabular-nums">
+                  <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] mt-0.5 tabular-nums">
                     {estadoCuenta.prestamo.sucursal_nombre} · Otorgado:{" "}
-                    <span className="font-mono text-[#FAFAFA]">
+                    <span className="font-mono text-[#0F1F18] dark:text-[#FAFAFA]">
                       {estadoCuenta.prestamo.fecha_otorgamiento}
                     </span>
                     {estadoCuenta.prestamo.motivo_estado &&
@@ -498,12 +496,11 @@ export function PrestamosView() {
                 )}
               </div>
 
-              {/* Barra de amortización */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs text-[#A1A1AA] tabular-nums">
+                <div className="flex justify-between text-xs text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                   <span>
                     Progreso de amortización:{" "}
-                    <strong className="text-[#FAFAFA]">{progresoPct}%</strong>
+                    <strong className="text-[#0F1F18] dark:text-[#FAFAFA]">{progresoPct}%</strong>
                   </span>
                   <span>
                     {periodosRestantes > 0
@@ -511,10 +508,12 @@ export function PrestamosView() {
                       : "Liquidado"}
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#18181B] border border-white/10 overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-emerald-950/[0.06] border border-emerald-950/10 dark:bg-[#18181B] dark:border-white/10 overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 ${
-                      progresoPct >= 100 ? "bg-emerald-500" : "bg-indigo-500"
+                      progresoPct >= 100
+                        ? "bg-emerald-500"
+                        : "bg-gradient-to-r from-emerald-600 to-teal-500 dark:bg-none dark:bg-indigo-500"
                     }`}
                     style={{ width: `${progresoPct}%` }}
                   />
@@ -546,11 +545,11 @@ export function PrestamosView() {
                 estadoCuenta.prestamo.estado !== "CANCELADO" && (
                   <form
                     onSubmit={(e) => void handleRegistrarAbono(e)}
-                    className="rounded-lg border border-white/10 bg-[#18181B]/70 p-4 space-y-3"
+                    className="rounded-lg border border-emerald-950/10 bg-[#F2FAF5]/70 dark:border-white/10 dark:bg-[#18181B]/70 p-4 space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#FAFAFA] flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5 text-indigo-400" />
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0F1F18] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400" />
                         {estadoCuenta.prestamo.estado === "CONGELADO_BAJA"
                           ? "Registrar Liquidación por Baja"
                           : "Registrar Abono Directo en Caja"}
@@ -585,7 +584,7 @@ export function PrestamosView() {
                           )}
                         />
                         {abonoExcedeSaldo && (
-                          <p className="text-[11px] text-red-300 mt-1">
+                          <p className="text-[11px] text-red-600 dark:text-red-300 mt-1">
                             Excede el saldo pendiente
                           </p>
                         )}
@@ -617,9 +616,9 @@ export function PrestamosView() {
                   </form>
                 )}
 
-              <div className="overflow-x-auto rounded-lg border border-white/10 max-h-60 overflow-y-auto">
+              <div className="overflow-x-auto rounded-lg border border-emerald-950/10 dark:border-white/10 max-h-60 overflow-y-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-[#09090B] text-[#A1A1AA] uppercase border-b border-white/10 text-[11px] tracking-wider">
+                  <thead className="sticky top-0 bg-emerald-50/90 dark:bg-[#09090B] text-[#52635B] dark:text-[#A1A1AA] uppercase border-b border-emerald-950/10 dark:border-white/10 text-[11px] tracking-wider backdrop-blur">
                     <tr>
                       <th className="px-3.5 py-2.5">Fecha</th>
                       <th className="px-3.5 py-2.5">Origen</th>
@@ -629,17 +628,23 @@ export function PrestamosView() {
                       <th className="px-3.5 py-2.5">Notas</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/5">
+                  <tbody className="divide-y divide-emerald-950/[0.06] dark:divide-white/5">
                     {estadoCuenta.abonos.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-3.5 py-6 text-center text-[#A1A1AA]">
+                        <td
+                          colSpan={6}
+                          className="px-3.5 py-6 text-center text-[#52635B] dark:text-[#A1A1AA]"
+                        >
                           Aún no se registran abonos para este folio.
                         </td>
                       </tr>
                     ) : (
                       estadoCuenta.abonos.map((a) => (
-                        <tr key={a.id} className="hover:bg-[#18181B]/50">
-                          <td className="px-3.5 py-2.5 font-mono text-[#FAFAFA] tabular-nums">
+                        <tr
+                          key={a.id}
+                          className="hover:bg-emerald-50/40 dark:hover:bg-[#18181B]/50"
+                        >
+                          <td className="px-3.5 py-2.5 font-mono text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                             {a.fecha_abono}
                           </td>
                           <td className="px-3.5 py-2.5">
@@ -655,16 +660,18 @@ export function PrestamosView() {
                               {a.origen}
                             </StatusBadge>
                           </td>
-                          <td className="px-3.5 py-2.5 text-right text-[#A1A1AA] tabular-nums">
+                          <td className="px-3.5 py-2.5 text-right text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
                             {formatCentavos(a.saldo_anterior_centavos)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right text-emerald-300 font-medium tabular-nums">
+                          <td className="px-3.5 py-2.5 text-right text-emerald-700 dark:text-emerald-300 font-medium tabular-nums">
                             -{formatCentavos(a.monto_centavos)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-right text-[#FAFAFA] font-medium tabular-nums">
+                          <td className="px-3.5 py-2.5 text-right text-[#0F1F18] dark:text-[#FAFAFA] font-medium tabular-nums">
                             {formatCentavos(a.saldo_nuevo_centavos)}
                           </td>
-                          <td className="px-3.5 py-2.5 text-[#A1A1AA]">{a.notas || "—"}</td>
+                          <td className="px-3.5 py-2.5 text-[#52635B] dark:text-[#A1A1AA]">
+                            {a.notas || "—"}
+                          </td>
                         </tr>
                       ))
                     )}
@@ -684,7 +691,6 @@ export function PrestamosView() {
         ]}
       />
 
-      {/* SlideDrawer para Otorgar Nuevo Préstamo / Vale */}
       <SlideDrawer
         open={showNuevo}
         title="Otorgar Nuevo Préstamo / Vale"
@@ -757,13 +763,15 @@ function MetricBox({
 }) {
   const color =
     accent === "emerald"
-      ? "text-emerald-300"
+      ? "text-emerald-700 dark:text-emerald-300"
       : accent === "amber"
-      ? "text-amber-300"
-      : "text-[#FAFAFA]";
+      ? "text-amber-700 dark:text-amber-300"
+      : "text-[#0F1F18] dark:text-[#FAFAFA]";
   return (
-    <div className="rounded-lg border border-white/10 bg-[#18181B] p-3">
-      <div className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">{label}</div>
+    <div className="rounded-lg border border-emerald-950/10 bg-[#F2FAF5]/80 dark:border-white/10 dark:bg-[#18181B] p-3">
+      <div className="text-[11px] uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
+        {label}
+      </div>
       <div className={`text-sm font-semibold mt-1 tabular-nums ${color}`}>{value}</div>
     </div>
   );
@@ -826,13 +834,13 @@ function NuevoPrestamoForm({
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-[#FAFAFA]">Empleado</label>
+        <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">Empleado</label>
         <EmpleadoCombobox empleados={empleados} value={empleadoId} onChange={setEmpleadoId} />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Tipo</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">Tipo</label>
           <select
             value={tipo}
             onChange={(e) => setTipo(e.target.value as TipoPrestamo)}
@@ -845,7 +853,9 @@ function NuevoPrestamoForm({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Fecha otorgamiento</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+            Fecha otorgamiento
+          </label>
           <input
             type="date"
             required
@@ -858,7 +868,9 @@ function NuevoPrestamoForm({
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Monto Total ($ MXN)</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+            Monto Total ($ MXN)
+          </label>
           <input
             type="text"
             required
@@ -870,7 +882,9 @@ function NuevoPrestamoForm({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-[#FAFAFA]">Abono / Periodo ($ MXN)</label>
+          <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+            Abono / Periodo ($ MXN)
+          </label>
           <input
             type="text"
             required
@@ -882,13 +896,15 @@ function NuevoPrestamoForm({
             )}
           />
           {abonoMayorQueTotal && (
-            <p className="text-[11px] text-red-300">No debe exceder el total</p>
+            <p className="text-[11px] text-red-600 dark:text-red-300">
+              No debe exceder el total
+            </p>
           )}
         </div>
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-[#FAFAFA]">
+        <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
           Folio opcional (automático si queda vacío)
         </label>
         <input
@@ -901,7 +917,9 @@ function NuevoPrestamoForm({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-[#FAFAFA]">Motivo / notas</label>
+        <label className="text-xs font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
+          Motivo / notas
+        </label>
         <textarea
           rows={3}
           value={notas}
@@ -911,7 +929,7 @@ function NuevoPrestamoForm({
         />
       </div>
 
-      <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+      <div className="flex items-center justify-end gap-2 pt-3 border-t border-emerald-950/10 dark:border-white/10">
         <button type="button" onClick={onCancel} className={btnClass("secondary")}>
           Cancelar
         </button>
