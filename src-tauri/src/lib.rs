@@ -104,7 +104,21 @@ pub fn run() {
             commands::auditar_excel_texto,
             commands::auditar_excel_bytes,
             commands::listar_conciliaciones_periodo,
-            commands::obtener_conciliacion
+            commands::obtener_conciliacion,
+            commands::agregar_ajuste_auditado_recibo,
+            commands::eliminar_ajuste_auditado_recibo,
+            commands::marcar_recibo_revisado,
+            commands::obtener_resumen_efectivo_sucursales,
+            commands::listar_impresoras_locales,
+            commands::crear_lote_impresion,
+            commands::listar_lotes_periodo,
+            commands::obtener_lote_detalle,
+            commands::generar_pdf_lote,
+            commands::generar_pdf_resumen_efectivo,
+            commands::imprimir_lote_escpos,
+            commands::reportar_atasco_lote,
+            commands::abrir_pdf_generado,
+            commands::leer_pdf_generado_bytes
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicación Tauri v2");

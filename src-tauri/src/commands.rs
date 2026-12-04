@@ -1,4 +1,6 @@
-use tauri::State;
+use std::path::PathBuf;
+
+use tauri::{Manager, State};
 
 use crate::db::DbManager;
 use crate::domain::conciliacion::{
@@ -7,11 +9,27 @@ use crate::domain::conciliacion::{
     listar_conciliaciones_periodo as domain_listar_conciliaciones_periodo,
     obtener_conciliacion as domain_obtener_conciliacion, ConciliacionResultado, ConciliacionResumen,
 };
+use crate::domain::escpos::listar_impresoras_locales as domain_listar_impresoras_locales;
 use crate::domain::empleados::{
     actualizar_empleado as domain_actualizar_empleado, crear_empleado as domain_crear_empleado,
     dar_baja_empleado as domain_dar_baja_empleado, listar_empleados as domain_listar_empleados,
     obtener_empleado_detalle as domain_obtener_empleado_detalle, ActualizarEmpleadoInput,
     BajaResultado, CrearEmpleadoInput, DarBajaEmpleadoInput, EmpleadoDetalle, EmpleadoResumen,
+};
+use crate::domain::impresion::{
+    agregar_ajuste_auditado_recibo as domain_agregar_ajuste_auditado_recibo,
+    crear_lote_impresion as domain_crear_lote_impresion,
+    ejecutar_impresion_lote_escpos as domain_ejecutar_impresion_lote_escpos,
+    eliminar_ajuste_auditado_recibo as domain_eliminar_ajuste_auditado_recibo,
+    generar_pdf_lote_en_disco as domain_generar_pdf_lote_en_disco,
+    generar_pdf_resumen_efectivo_en_disco as domain_generar_pdf_resumen_efectivo_en_disco,
+    listar_lotes_periodo as domain_listar_lotes_periodo,
+    marcar_recibo_revisado as domain_marcar_recibo_revisado,
+    obtener_lote_detalle as domain_obtener_lote_detalle,
+    obtener_resumen_efectivo_sucursales as domain_obtener_resumen_efectivo_sucursales,
+    reportar_atasco_y_preparar_reanudacion as domain_reportar_atasco_lote,
+    AgregarAjusteReciboInput, ImpresionLote, ImpresionLoteDetalle, PdfGeneradoInfo,
+    ResumenEfectivoPeriodo,
 };
 use crate::domain::incidencias::{
     confirmar_pegado_incidencias as domain_confirmar_pegado_incidencias,
@@ -316,4 +334,167 @@ pub fn obtener_conciliacion(
     conciliacion_id: i64,
 ) -> AppResult<ConciliacionResultado> {
     db.with_conn(|conn| domain_obtener_conciliacion(conn, conciliacion_id))
+}
+
+fn pdfs_output_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
+    let base = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| crate::error::AppError::Tauri(e.to_string()))?;
+    Ok(base.join("recibos_pdf"))
+}
+
+fn validar_ruta_pdf_permitida(app: &tauri::AppHandle, ruta_archivo: &str) -> AppResult<PathBuf> {
+    let dir = pdfs_output_dir(app)?;
+    std::fs::create_dir_all(&dir)?;
+    let canon_dir = std::fs::canonicalize(&dir)?;
+    let canon_file = std::fs::canonicalize(ruta_archivo)?;
+    if !canon_file.starts_with(&canon_dir) {
+        return Err(crate::error::AppError::Validacion(
+            "Ruta de PDF fuera del directorio autorizado".into(),
+        ));
+    }
+    Ok(canon_file)
+}
+
+#[tauri::command]
+pub fn agregar_ajuste_auditado_recibo(
+    db: State<'_, DbManager>,
+    input: AgregarAjusteReciboInput,
+) -> AppResult<ReciboConPartidas> {
+    db.with_conn(|conn| domain_agregar_ajuste_auditado_recibo(conn, input))
+}
+
+#[tauri::command]
+pub fn eliminar_ajuste_auditado_recibo(
+    db: State<'_, DbManager>,
+    partida_id: i64,
+    motivo: String,
+) -> AppResult<ReciboConPartidas> {
+    db.with_conn(|conn| domain_eliminar_ajuste_auditado_recibo(conn, partida_id, &motivo))
+}
+
+#[tauri::command]
+pub fn marcar_recibo_revisado(
+    db: State<'_, DbManager>,
+    recibo_id: i64,
+    revisado: bool,
+) -> AppResult<ReciboConPartidas> {
+    db.with_conn(|conn| domain_marcar_recibo_revisado(conn, recibo_id, revisado))
+}
+
+#[tauri::command]
+pub fn obtener_resumen_efectivo_sucursales(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+) -> AppResult<ResumenEfectivoPeriodo> {
+    db.with_conn(|conn| domain_obtener_resumen_efectivo_sucursales(conn, periodo_id))
+}
+
+#[tauri::command]
+pub fn listar_impresoras_locales() -> AppResult<Vec<String>> {
+    domain_listar_impresoras_locales()
+}
+
+#[tauri::command]
+pub fn crear_lote_impresion(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+    formato: String,
+    sucursal_id: Option<i64>,
+    esquema_pago: Option<String>,
+) -> AppResult<ImpresionLoteDetalle> {
+    db.with_conn(|conn| {
+        domain_crear_lote_impresion(
+            conn,
+            periodo_id,
+            &formato,
+            sucursal_id,
+            esquema_pago.as_deref(),
+        )
+    })
+}
+
+#[tauri::command]
+pub fn listar_lotes_periodo(
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+) -> AppResult<Vec<ImpresionLote>> {
+    db.with_conn(|conn| domain_listar_lotes_periodo(conn, periodo_id))
+}
+
+#[tauri::command]
+pub fn obtener_lote_detalle(
+    db: State<'_, DbManager>,
+    lote_id: i64,
+) -> AppResult<ImpresionLoteDetalle> {
+    db.with_conn(|conn| domain_obtener_lote_detalle(conn, lote_id))
+}
+
+#[tauri::command]
+pub fn generar_pdf_lote(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    lote_id: i64,
+    desde_orden: usize,
+) -> AppResult<PdfGeneradoInfo> {
+    let dir = pdfs_output_dir(&app)?;
+    db.with_conn(|conn| domain_generar_pdf_lote_en_disco(conn, lote_id, desde_orden, &dir))
+}
+
+#[tauri::command]
+pub fn generar_pdf_resumen_efectivo(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    periodo_id: i64,
+) -> AppResult<PdfGeneradoInfo> {
+    let dir = pdfs_output_dir(&app)?;
+    db.with_conn(|conn| domain_generar_pdf_resumen_efectivo_en_disco(conn, periodo_id, &dir))
+}
+
+#[tauri::command]
+pub fn imprimir_lote_escpos(
+    db: State<'_, DbManager>,
+    lote_id: i64,
+    nombre_impresora: String,
+    desde_orden: Option<usize>,
+) -> AppResult<ImpresionLoteDetalle> {
+    db.with_conn(|conn| {
+        domain_ejecutar_impresion_lote_escpos(conn, lote_id, &nombre_impresora, desde_orden)
+    })
+}
+
+#[tauri::command]
+pub fn reportar_atasco_lote(
+    db: State<'_, DbManager>,
+    lote_id: i64,
+    orden_atasco: usize,
+) -> AppResult<ImpresionLoteDetalle> {
+    db.with_conn(|conn| domain_reportar_atasco_lote(conn, lote_id, orden_atasco))
+}
+
+#[tauri::command]
+pub fn abrir_pdf_generado(app: tauri::AppHandle, ruta_archivo: String) -> AppResult<()> {
+    let canon = validar_ruta_pdf_permitida(&app, &ruta_archivo)?;
+    #[cfg(windows)]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &canon.to_string_lossy()])
+            .spawn()?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = canon;
+        Err(crate::error::AppError::Validacion(
+            "Apertura directa disponible en Windows".into(),
+        ))
+    }
+}
+
+#[tauri::command]
+pub fn leer_pdf_generado_bytes(app: tauri::AppHandle, ruta_archivo: String) -> AppResult<Vec<u8>> {
+    let canon = validar_ruta_pdf_permitida(&app, &ruta_archivo)?;
+    let bytes = std::fs::read(canon)?;
+    Ok(bytes)
 }

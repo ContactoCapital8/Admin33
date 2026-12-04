@@ -73,12 +73,18 @@
 ---
 
 ## Etapa 4 — Revisión e Impresión de Recibos en Lote
-- [ ] Pruebas unitarias de desglose de billetes, agrupación por sucursal/esquema y generación ESC/POS
-- [ ] Pantalla dividida: lista filtrable con navegación por flechas + vista previa viva + ajustes auditados con motivo obligatorio
-- [ ] Generación/impresión en lote media carta (2 recibos por hoja carta PDF)
-- [ ] Impresión térmica directa 80 mm ESC/POS (compatible Epson TM-T200) y recuperación de lote ante atasco de papel
-- [ ] Hoja resumen de efectivo por sucursal con desglose de billetes
-- [ ] `cargo check`, `cargo test` y `git commit` de Etapa 4
+- [x] Pruebas unitarias de ajustes auditados, desglose de billetes, PDF media carta, ESC/POS y recuperación ante atasco (16/16 pruebas aprobadas)
+- [x] Pantalla dividida: lista filtrable por sucursal/esquema con navegación por flechas (`↑`/`↓`), vista previa viva y ajustes auditados con motivo obligatorio (Candado 4)
+- [x] Generación de PDF en lote formato media carta (2 recibos por hoja Carta) para impresoras normales con apertura directa y descarga `.pdf`
+- [x] Impresión térmica directa 80 mm ESC/POS vía `winspool.drv` (compatible Epson TM-T200) y recuperación exacta de lote ante atasco de papel
+- [x] Hoja resumen de efectivo por sucursal con desglose de billetes/monedas por sobre y exportación a PDF
+- [x] `cargo check`, `cargo test`, `npm run build` y `git commit` de Etapa 4
+
+### Decisiones técnicas (Etapa 4)
+- **Generador PDF 1.4 nativo en Rust:** [pdf_recibos.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/pdf_recibos.rs) genera documentos PDF 1.4 Carta (`612×792 pt`, 2 recibos media carta por hoja con línea de corte y codificación WinAnsi) y hojas de efectivo sin dependencias externas de renderizado.
+- **Desglose de billetes por sobre individual:** `obtener_resumen_efectivo_sucursales` en [impresion.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/impresion.rs) calcula las piezas de billetes/monedas para cada sobre en efectivo y suma esos conteos por sucursal y total global para garantizar que alcancen las denominaciones pequeñas al embolsar.
+- **Impresión RAW en Windows y recuperación por orden:** [escpos.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/escpos.rs) envía comandos CP1252 + corte parcial (`GS V 66 3`) por `winspool.drv`; `impresion_lotes` / `impresion_items` registran cada recibo impreso y permiten reportar atasco y reanudar desde cualquier orden `#k` tanto en ESC/POS como en PDF.
+- **Siguiente paso:** Esperar confirmación explícita del usuario para iniciar la **Etapa 5 — Reportes, Analítica y Seguridad**.
 
 ---
 

@@ -5,6 +5,7 @@ import { EmpleadosView } from "./components/EmpleadosView";
 import { IncidenciasView } from "./components/IncidenciasView";
 import { PrenominaView } from "./components/PrenominaView";
 import { PrestamosView } from "./components/PrestamosView";
+import { RecibosImpresionView } from "./components/RecibosImpresionView";
 import { SistemaView } from "./components/SistemaView";
 import { SucursalesView } from "./components/SucursalesView";
 import type { Sucursal, SystemHealth } from "./types/nucleo";
@@ -16,6 +17,7 @@ type ModuloActivo =
   | "PRESTAMOS"
   | "PRENOMINA"
   | "AUDITOR"
+  | "IMPRESION"
   | "SISTEMA";
 
 export function App() {
@@ -58,6 +60,9 @@ export function App() {
         e.preventDefault();
         setModulo("AUDITOR");
       } else if (e.altKey && e.key === "7") {
+        e.preventDefault();
+        setModulo("IMPRESION");
+      } else if (e.altKey && e.key === "8") {
         e.preventDefault();
         setModulo("SISTEMA");
       }
@@ -127,10 +132,16 @@ export function App() {
                 shortcut="Alt+6"
               />
               <NavTab
+                active={modulo === "IMPRESION"}
+                onClick={() => setModulo("IMPRESION")}
+                label="Recibos / Lote"
+                shortcut="Alt+7"
+              />
+              <NavTab
                 active={modulo === "SISTEMA"}
                 onClick={() => setModulo("SISTEMA")}
                 label="SQLite"
-                shortcut="Alt+7"
+                shortcut="Alt+8"
               />
             </nav>
           </div>
@@ -154,6 +165,7 @@ export function App() {
         {modulo === "PRESTAMOS" && <PrestamosView />}
         {modulo === "PRENOMINA" && <PrenominaView sucursales={sucursales} />}
         {modulo === "AUDITOR" && <AuditorExcelView />}
+        {modulo === "IMPRESION" && <RecibosImpresionView sucursales={sucursales} />}
         {modulo === "SISTEMA" && <SistemaView />}
       </main>
     </div>

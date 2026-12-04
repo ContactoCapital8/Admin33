@@ -1,8 +1,11 @@
 pub mod audit;
 pub mod conciliacion;
 pub mod empleados;
+pub mod escpos;
+pub mod impresion;
 pub mod incidencias;
 pub mod nomina;
+pub mod pdf_recibos;
 pub mod periodos;
 pub mod prestamos;
 pub mod recurrentes;
@@ -1120,6 +1123,254 @@ mod tests {
 
             // Archivo binario corrupto debe devolver error de validación limpio.
             assert!(auditar_excel_bytes(conn, per2.id, "malo.xlsx", b"no-es-xlsx").is_err());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn ajustes_auditados_billetes_pdf_media_carta_escpos_y_recuperacion_atasco() {
+        use std::path::Path;
+
+        use crate::domain::escpos::generar_ticket_escpos;
+        use crate::domain::impresion::{
+            agregar_ajuste_auditado_recibo, crear_lote_impresion, desglosar_efectivo_centavos,
+            eliminar_ajuste_auditado_recibo, generar_pdf_lote_en_disco,
+            generar_pdf_resumen_efectivo_en_disco, marcar_recibo_revisado,
+            obtener_resumen_efectivo_sucursales, reportar_atasco_y_preparar_reanudacion,
+            AgregarAjusteReciboInput, ReciboParaImprimir,
+        };
+        use crate::domain::nomina::{calcular_prenomina_periodo, cerrar_periodo};
+        use crate::domain::periodos::{crear_periodo, obtener_periodo, CrearPeriodoInput};
+
+        // 1. Desglose de billetes y monedas exacto al centavo.
+        let d = desglosar_efectivo_centavos(178_550); // $1,785.50
+        let suma: i64 = d.iter().map(|x| x.subtotal_centavos).sum();
+        assert_eq!(suma, 178_550);
+        assert_eq!(d.iter().find(|x| x.valor_centavos == 100_000).unwrap().cantidad, 1);
+        assert_eq!(d.iter().find(|x| x.valor_centavos == 50_000).unwrap().cantidad, 1);
+        assert_eq!(d.iter().find(|x| x.valor_centavos == 20_000).unwrap().cantidad, 1);
+        assert_eq!(d.iter().find(|x| x.valor_centavos == 5_000).unwrap().cantidad, 1);
+        assert_eq!(d.iter().find(|x| x.valor_centavos == 2_000).unwrap().cantidad, 1);
+        assert_eq!(d.iter().find(|x| x.valor_centavos == 1_000).unwrap().cantidad, 1);
+        assert_eq!(d.iter().find(|x| x.valor_centavos == 500).unwrap().cantidad, 1);
+        assert_eq!(d.iter().find(|x| x.valor_centavos == 50).unwrap().cantidad, 1);
+
+        let tmp = TempDir::new().unwrap();
+        let (db, _) = DbManager::initialize_at(tmp.path()).unwrap();
+
+        db.with_conn(|conn| {
+            let suc1 = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "S01".into(),
+                    nombre: "Centro".into(),
+                    direccion: "".into(),
+                },
+            )?;
+            let suc2 = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "S02".into(),
+                    nombre: "Sur".into(),
+                    direccion: "".into(),
+                },
+            )?;
+
+            let e1 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-01".into(),
+                    nombre_completo: "María Pérez".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc1.id,
+                    puesto: "Cajera".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "MIXTO".into(),
+                    monto_tarjeta_fijo_centavos: 200_000,
+                    banco: "BBVA".into(),
+                    clabe_o_cuenta: "111".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 350_000,
+                    sueldo_diario_centavos: Some(23_333),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+            let e2 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-02".into(),
+                    nombre_completo: "José García".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc1.id,
+                    puesto: "Chofer".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 250_000,
+                    sueldo_diario_centavos: Some(16_667),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+            let e3 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-03".into(),
+                    nombre_completo: "Luisa Mora".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc2.id,
+                    puesto: "Vendedora".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 185_000,
+                    sueldo_diario_centavos: Some(12_333),
+                    dias_periodo_referencia: None,
+                },
+            )?;
+
+            let per = crear_periodo(
+                conn,
+                CrearPeriodoInput {
+                    codigo: "2026-Q07".into(),
+                    nombre: "1ra Quincena Abr".into(),
+                    tipo_periodo: "QUINCENAL".into(),
+                    fecha_inicio: "2026-04-01".into(),
+                    fecha_fin: "2026-04-15".into(),
+                    fecha_pago: "2026-04-15".into(),
+                    dias_periodo: 15,
+                },
+            )?;
+
+            let res = calcular_prenomina_periodo(conn, per.id)?;
+            assert_eq!(res.total_recibos, 3);
+            let r1_id = res
+                .recibos
+                .iter()
+                .find(|r| r.empleado_id == e1.empleado.id)
+                .unwrap()
+                .id;
+            let _ = (&e2, &e3);
+
+            // 2. Ajuste auditado con motivo obligatorio (Candado 4).
+            assert!(agregar_ajuste_auditado_recibo(
+                conn,
+                AgregarAjusteReciboInput {
+                    recibo_id: r1_id,
+                    naturaleza: "PERCEPCION".into(),
+                    concepto: "Compensación".into(),
+                    monto_centavos: 50_000,
+                    motivo: "   ".into(),
+                },
+            )
+            .is_err());
+
+            let det_aj = agregar_ajuste_auditado_recibo(
+                conn,
+                AgregarAjusteReciboInput {
+                    recibo_id: r1_id,
+                    naturaleza: "PERCEPCION".into(),
+                    concepto: "Compensación guardia".into(),
+                    monto_centavos: 50_000,
+                    motivo: "Cubrió turno dominical".into(),
+                },
+            )?;
+            assert_eq!(det_aj.recibo.neto_centavos, 400_000);
+            assert_eq!(det_aj.recibo.pago_tarjeta_centavos, 200_000);
+            assert_eq!(det_aj.recibo.pago_efectivo_centavos, 200_000);
+
+            let partida_manual = det_aj.partidas.iter().find(|p| p.es_ajuste_manual).unwrap();
+            let det_rev = marcar_recibo_revisado(conn, r1_id, true)?;
+            assert_eq!(det_rev.recibo.estado_calculo, "REVISADO");
+
+            // Eliminar ajuste manual y volver a comprobar neto.
+            let det_sin_aj = eliminar_ajuste_auditado_recibo(
+                conn,
+                partida_manual.id,
+                "Se pagará aparte",
+            )?;
+            assert_eq!(det_sin_aj.recibo.neto_centavos, 350_000);
+            assert_eq!(det_sin_aj.recibo.pago_efectivo_centavos, 150_000);
+
+            // 3. Resumen de efectivo por sucursal sumando piezas por cada sobre.
+            // Sucursal Centro: e1 ($1,500 efectivo) + e2 ($2,500 efectivo) = $4,000, 2 sobres.
+            // Sucursal Sur: e3 ($1,850 efectivo) = $1,850, 1 sobre.
+            let res_efe = obtener_resumen_efectivo_sucursales(conn, per.id)?;
+            assert_eq!(res_efe.total_sobres, 3);
+            assert_eq!(res_efe.total_efectivo_centavos, 585_000);
+            assert_eq!(res_efe.total_tarjeta_centavos, 200_000);
+            let suma_global_piezas: i64 = res_efe
+                .desglose_global
+                .iter()
+                .map(|x| x.subtotal_centavos)
+                .sum();
+            assert_eq!(suma_global_piezas, 585_000);
+
+            // 4. Ticket ESC/POS 80 mm (Epson TM-T200).
+            let periodo_obj = obtener_periodo(conn, per.id)?;
+            let escpos = generar_ticket_escpos(
+                &ReciboParaImprimir {
+                    recibo: det_sin_aj.recibo.clone(),
+                    puesto: "Cajera".into(),
+                    partidas: det_sin_aj.partidas.clone(),
+                },
+                &periodo_obj,
+            );
+            assert!(escpos.starts_with(&[0x1B, 0x40, 0x1B, 0x74, 0x10]));
+            assert!(escpos.ends_with(&[0x1D, 0x56, 0x42, 0x03]));
+
+            // 5. Lote PDF media carta (3 recibos = 2 hojas Carta) y recuperación ante atasco.
+            let pdf_dir = tmp.path().join("pdfs");
+            let lote = crear_lote_impresion(conn, per.id, "MEDIA_CARTA_PDF", None, None)?;
+            assert_eq!(lote.lote.total_recibos, 3);
+
+            let pdf_info = generar_pdf_lote_en_disco(conn, lote.lote.id, 1, &pdf_dir)?;
+            assert_eq!(pdf_info.total_recibos, 3);
+            assert_eq!(pdf_info.total_paginas, 2);
+            let pdf_bytes = std::fs::read(Path::new(&pdf_info.ruta_archivo))?;
+            assert!(pdf_bytes.starts_with(b"%PDF-1.4"));
+            assert!(pdf_bytes.ends_with(b"%%EOF\n"));
+
+            // Simular atasco en recibo #2 -> reanudar desde #2 genera 2 recibos (1 hoja).
+            let lote_int = reportar_atasco_y_preparar_reanudacion(conn, lote.lote.id, 2)?;
+            assert_eq!(lote_int.lote.estado, "INTERRUMPIDO");
+            assert_eq!(lote_int.lote.ultimo_indice_impreso, 1);
+            assert_eq!(lote_int.items[0].estado, "IMPRESO");
+            assert_eq!(lote_int.items[1].estado, "PENDIENTE");
+            assert_eq!(lote_int.items[2].estado, "PENDIENTE");
+
+            let pdf_recup = generar_pdf_lote_en_disco(conn, lote.lote.id, 2, &pdf_dir)?;
+            assert_eq!(pdf_recup.total_recibos, 2);
+            assert_eq!(pdf_recup.total_paginas, 1);
+
+            let pdf_efe = generar_pdf_resumen_efectivo_en_disco(conn, per.id, &pdf_dir)?;
+            assert!(Path::new(&pdf_efe.ruta_archivo).exists());
+
+            // 6. Al cerrar el periodo, nuevos ajustes manuales quedan bloqueados.
+            let _ = cerrar_periodo(conn, per.id, "Cierre oficial")?;
+            assert!(agregar_ajuste_auditado_recibo(
+                conn,
+                AgregarAjusteReciboInput {
+                    recibo_id: r1_id,
+                    naturaleza: "PERCEPCION".into(),
+                    concepto: "Tardío".into(),
+                    monto_centavos: 1_000,
+                    motivo: "Intento post cierre".into(),
+                },
+            )
+            .is_err());
             Ok(())
         })
         .unwrap();
