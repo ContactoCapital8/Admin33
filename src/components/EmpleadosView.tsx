@@ -29,11 +29,17 @@ interface Props {
   sucursales: Sucursal[];
   onRefreshSucursales: () => Promise<void>;
   onIrSucursales: () => void;
+  focusEmpleadoId?: number | null;
 }
 
 type TabFicha = "DATOS" | "SALARIOS" | "RECURRENTES" | "BAJA";
 
-export function EmpleadosView({ sucursales, onRefreshSucursales, onIrSucursales }: Props) {
+export function EmpleadosView({
+  sucursales,
+  onRefreshSucursales,
+  onIrSucursales,
+  focusEmpleadoId,
+}: Props) {
   const [empleados, setEmpleados] = useState<EmpleadoResumen[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
   const [filtroEstado, setFiltroEstado] = useState<"ACTIVO" | "BAJA" | "TODOS">("ACTIVO");
@@ -94,6 +100,12 @@ export function EmpleadosView({ sucursales, onRefreshSucursales, onIrSucursales 
   useEffect(() => {
     void cargarDetalle(selectedId);
   }, [selectedId, cargarDetalle]);
+
+  useEffect(() => {
+    if (focusEmpleadoId !== null && focusEmpleadoId !== undefined) {
+      setSelectedId(focusEmpleadoId);
+    }
+  }, [focusEmpleadoId]);
 
   useEffect(() => {
     if (selectedId !== null) {

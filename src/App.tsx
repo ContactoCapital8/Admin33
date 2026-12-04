@@ -1,8 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  Building2,
+  Calculator,
+  CalendarClock,
+  FileSpreadsheet,
+  LayoutDashboard,
+  Lock,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Printer,
+  Search,
+  ShieldCheck,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { api } from "./api/nucleo";
+import { apiEtapa2 } from "./api/etapa2";
 import { apiEtapa5 } from "./api/etapa5";
 import { AnaliticaReportesView } from "./components/AnaliticaReportesView";
 import { AuditorExcelView } from "./components/AuditorExcelView";
+import { DashboardView } from "./components/DashboardView";
 import { EmpleadosView } from "./components/EmpleadosView";
 import { IncidenciasView } from "./components/IncidenciasView";
 import { PrenominaView } from "./components/PrenominaView";
@@ -10,12 +27,15 @@ import { PrestamosView } from "./components/PrestamosView";
 import { RecibosImpresionView } from "./components/RecibosImpresionView";
 import { SeguridadView } from "./components/SeguridadView";
 import { SucursalesView } from "./components/SucursalesView";
-import { badgeClass, btnClass, inputClass } from "./components/ui/primitives";
+import { CommandPalette } from "./components/ui/CommandPalette";
+import { btnClass, inputClass, selectClass, StatusBadge } from "./components/ui/primitives";
 import { useToast } from "./components/ui/ToastContext";
+import type { Periodo } from "./types/etapa2";
 import type { SesionActual } from "./types/etapa5";
-import type { Sucursal, SystemHealth } from "./types/nucleo";
+import type { EmpleadoResumen, Sucursal, SystemHealth } from "./types/nucleo";
 
 export type ModuloActivo =
+  | "DASHBOARD"
   | "EMPLEADOS"
   | "SUCURSALES"
   | "INCIDENCIAS"
@@ -30,22 +50,28 @@ interface NavItem {
   id: ModuloActivo;
   label: string;
   shortcut: string;
-  grupo: "CATÁLOGOS" | "OPERACIÓN" | "DIRECCIÓN";
+  grupo: "RESUMEN" | "CATÁLOGOS" | "OPERACIÓN" | "DIRECCIÓN";
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "EMPLEADOS", label: "Empleados y Salarios", shortcut: "Alt+1", grupo: "CATÁLOGOS" },
-  { id: "SUCURSALES", label: "Sucursales", shortcut: "Alt+2", grupo: "CATÁLOGOS" },
-  { id: "INCIDENCIAS", label: "Incidencias", shortcut: "Alt+3", grupo: "OPERACIÓN" },
-  { id: "PRESTAMOS", label: "Préstamos y Vales", shortcut: "Alt+4", grupo: "OPERACIÓN" },
-  { id: "PRENOMINA", label: "Pre-nómina", shortcut: "Alt+5", grupo: "OPERACIÓN" },
-  { id: "AUDITOR", label: "Auditor Excel", shortcut: "Alt+6", grupo: "OPERACIÓN" },
-  { id: "IMPRESION", label: "Recibos e Impresión", shortcut: "Alt+7", grupo: "OPERACIÓN" },
-  { id: "ANALITICA", label: "Analítica y Excel", shortcut: "Alt+8", grupo: "DIRECCIÓN" },
-  { id: "SEGURIDAD", label: "Seguridad y SQLite", shortcut: "Alt+9", grupo: "DIRECCIÓN" },
+  { id: "DASHBOARD", label: "Dashboard", shortcut: "Alt+1", grupo: "RESUMEN", icon: LayoutDashboard },
+  { id: "EMPLEADOS", label: "Empleados", shortcut: "Alt+2", grupo: "CATÁLOGOS", icon: Users },
+  { id: "SUCURSALES", label: "Sucursales", shortcut: "Alt+3", grupo: "CATÁLOGOS", icon: Building2 },
+  { id: "INCIDENCIAS", label: "Incidencias", shortcut: "Alt+4", grupo: "OPERACIÓN", icon: CalendarClock },
+  { id: "PRESTAMOS", label: "Préstamos", shortcut: "Alt+5", grupo: "OPERACIÓN", icon: Wallet },
+  { id: "PRENOMINA", label: "Pre-nómina", shortcut: "Alt+6", grupo: "OPERACIÓN", icon: Calculator },
+  { id: "AUDITOR", label: "Auditor Excel", shortcut: "Alt+7", grupo: "OPERACIÓN", icon: FileSpreadsheet },
+  { id: "IMPRESION", label: "Recibos y Lote", shortcut: "Alt+8", grupo: "OPERACIÓN", icon: Printer },
+  { id: "ANALITICA", label: "Analítica", shortcut: "Alt+9", grupo: "DIRECCIÓN", icon: FileSpreadsheet },
+  { id: "SEGURIDAD", label: "Seguridad y SQLite", shortcut: "Alt+0", grupo: "DIRECCIÓN", icon: ShieldCheck },
 ];
 
 const TITULOS: Record<ModuloActivo, { titulo: string; subtitulo: string }> = {
+  DASHBOARD: {
+    titulo: "Resumen Ejecutivo del Periodo",
+    subtitulo: "Dispersión Efectivo vs. Tarjeta, tendencia de costo y alertas accionables",
+  },
   EMPLEADOS: {
     titulo: "Empleados, Salarios y Bajas",
     subtitulo: "Fichas de personal, esquema de pago, vigencias salariales y baja con propagación",
@@ -75,8 +101,8 @@ const TITULOS: Record<ModuloActivo, { titulo: string; subtitulo: string }> = {
     subtitulo: "Vista previa, ajustes auditados, PDF media carta, 80mm ESC/POS y efectivo",
   },
   ANALITICA: {
-    titulo: "Analítica Local y Exportación Excel",
-    subtitulo: "Indicadores offline por sucursal y exportación con fórmulas dinámicas",
+    titulo: "Analítica Histórica y Exportación",
+    subtitulo: "Indicadores por sucursal, ausentismo, rotación y Excel con fórmulas",
   },
   SEGURIDAD: {
     titulo: "Seguridad Local, Respaldos y SQLite",
@@ -85,9 +111,16 @@ const TITULOS: Record<ModuloActivo, { titulo: string; subtitulo: string }> = {
 };
 
 export function App() {
-  const [modulo, setModulo] = useState<ModuloActivo>("EMPLEADOS");
+  const [modulo, setModulo] = useState<ModuloActivo>("DASHBOARD");
   const [sidebarCompacta, setSidebarCompacta] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
+  const [empleadosGlobal, setEmpleadosGlobal] = useState<EmpleadoResumen[]>([]);
+  const [focusEmpleadoId, setFocusEmpleadoId] = useState<number | null>(null);
+  const [periodos, setPeriodos] = useState<Periodo[]>([]);
+  const [periodoActivoId, setPeriodoActivoId] = useState<number | null>(null);
+
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [sesion, setSesion] = useState<SesionActual | null>(null);
 
@@ -98,10 +131,20 @@ export function App() {
 
   const { notifyError, notifySuccess } = useToast();
 
-  const cargarSucursales = useCallback(async () => {
+  const cargarDatosShell = useCallback(async () => {
     try {
-      const list = await api.listarSucursales();
-      setSucursales(list);
+      const [sucs, emps, pers] = await Promise.all([
+        api.listarSucursales(),
+        api.listarEmpleados(null, null),
+        apiEtapa2.listarPeriodos(),
+      ]);
+      setSucursales(sucs);
+      setEmpleadosGlobal(emps);
+      setPeriodos(pers);
+      setPeriodoActivoId((prev) => {
+        if (prev !== null && pers.some((p) => p.id === prev)) return prev;
+        return pers[0]?.id ?? null;
+      });
     } catch {
       // Silenciado si aún falta login
     }
@@ -116,12 +159,12 @@ export function App() {
       setSesion(ses);
       setHealth(h);
       if (ses.autenticado) {
-        await cargarSucursales();
+        await cargarDatosShell();
       }
     } catch (err) {
       notifyError(err);
     }
-  }, [cargarSucursales, notifyError]);
+  }, [cargarDatosShell, notifyError]);
 
   useEffect(() => {
     void cargarInicial();
@@ -129,17 +172,23 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
       if (!e.altKey) return;
       const map: Record<string, ModuloActivo> = {
-        "1": "EMPLEADOS",
-        "2": "SUCURSALES",
-        "3": "INCIDENCIAS",
-        "4": "PRESTAMOS",
-        "5": "PRENOMINA",
-        "6": "AUDITOR",
-        "7": "IMPRESION",
-        "8": "ANALITICA",
-        "9": "SEGURIDAD",
+        "1": "DASHBOARD",
+        "2": "EMPLEADOS",
+        "3": "SUCURSALES",
+        "4": "INCIDENCIAS",
+        "5": "PRESTAMOS",
+        "6": "PRENOMINA",
+        "7": "AUDITOR",
+        "8": "IMPRESION",
+        "9": "ANALITICA",
+        "0": "SEGURIDAD",
       };
       const target = map[e.key];
       if (target) {
@@ -159,7 +208,7 @@ export function App() {
       const ses = await apiEtapa5.iniciarSesionLocal(loginUser, loginPass);
       setSesion(ses);
       setLoginPass("");
-      await cargarSucursales();
+      await cargarDatosShell();
       notifySuccess(`Bienvenido, ${ses.usuario?.nombre_completo ?? loginUser}.`);
     } catch (err) {
       setLoginError(typeof err === "string" ? err : JSON.stringify(err));
@@ -181,32 +230,32 @@ export function App() {
 
   if (sesion && sesion.usuarios_configurados && !sesion.autenticado) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#09090B] text-[#FAFAFA] flex items-center justify-center p-6">
         <form
           onSubmit={(e) => void handleLogin(e)}
-          className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900/80 p-6 space-y-4 shadow-2xl"
+          className="w-full max-w-sm rounded-xl border border-white/10 bg-[#111114] p-6 space-y-4 shadow-2xl"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" />
-              <h1 className="text-base font-semibold text-zinc-50">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-indigo-500" />
+              <h1 className="text-base font-semibold text-[#FAFAFA]">
                 RH &amp; Pre-Nómina Offline
               </h1>
             </div>
-            <span className={badgeClass("emerald")}>LOCAL</span>
+            <StatusBadge tone="indigo">LOCAL</StatusBadge>
           </div>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-[#A1A1AA]">
             Control de acceso local activado. Inicia sesión para continuar.
           </p>
 
           {loginError && (
-            <div className="rounded border border-red-500/40 bg-red-950/50 p-2.5 text-xs text-red-200">
+            <div className="rounded-lg border border-red-500/40 bg-red-950/50 p-2.5 text-xs text-red-200">
               {loginError}
             </div>
           )}
 
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Usuario</label>
+            <label className="block text-xs text-[#A1A1AA] mb-1">Usuario</label>
             <input
               type="text"
               required
@@ -217,7 +266,7 @@ export function App() {
             />
           </div>
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Contraseña</label>
+            <label className="block text-xs text-[#A1A1AA] mb-1">Contraseña</label>
             <input
               type="password"
               required
@@ -227,11 +276,7 @@ export function App() {
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={loggingIn}
-            className={`${btnClass("primary")} w-full py-2`}
-          >
+          <button type="submit" disabled={loggingIn} className={`${btnClass("primary")} w-full py-2`}>
             {loggingIn ? "Verificando..." : "Entrar"}
           </button>
         </form>
@@ -240,74 +285,77 @@ export function App() {
   }
 
   const infoModulo = TITULOS[modulo];
-  const grupos: NavItem["grupo"][] = ["CATÁLOGOS", "OPERACIÓN", "DIRECCIÓN"];
+  const grupos: NavItem["grupo"][] = ["RESUMEN", "CATÁLOGOS", "OPERACIÓN", "DIRECCIÓN"];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col lg:flex-row">
-      {/* Barra lateral agrupada */}
+    <div className="min-h-screen bg-[#09090B] text-[#FAFAFA] flex flex-col lg:flex-row">
+      {/* Sidebar izquierdo fijo y colapsable */}
       <aside
-        className={`border-b lg:border-b-0 lg:border-r border-zinc-800 bg-zinc-950 flex flex-col justify-between shrink-0 transition-all ${
-          sidebarCompacta ? "lg:w-16" : "lg:w-60"
+        className={`border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-[#0C0C0F] flex flex-col justify-between shrink-0 transition-all duration-150 ${
+          sidebarCompacta ? "lg:w-[68px]" : "lg:w-60"
         }`}
       >
         <div className="p-3 space-y-4">
-          <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
             {!sidebarCompacta && (
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 ${
-                    walOk ? "bg-emerald-400" : "bg-amber-400"
-                  }`}
-                />
-                <span className="font-semibold tracking-tight text-zinc-50 text-sm truncate">
-                  RH &amp; Pre-Nómina
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-6 w-6 rounded-md bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center shrink-0">
+                  <span className="h-2 w-2 rounded-full bg-indigo-400" />
+                </div>
+                <span className="font-semibold tracking-tight text-[#FAFAFA] text-sm truncate">
+                  RH Pre-Nómina
                 </span>
               </div>
             )}
             <button
               type="button"
               onClick={() => setSidebarCompacta((v) => !v)}
-              className="hidden lg:inline-flex px-2 py-1 rounded text-[11px] font-mono text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 border border-zinc-800"
-              title={sidebarCompacta ? "Expandir menú" : "Colapsar menú"}
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-white/[0.06] border border-white/[0.08]"
+              title={sidebarCompacta ? "Expandir barra lateral" : "Colapsar barra lateral"}
             >
-              {sidebarCompacta ? "»" : "«"}
+              {sidebarCompacta ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
             </button>
           </div>
 
           <nav className="flex lg:flex-col gap-3 overflow-x-auto lg:overflow-x-visible pb-1 lg:pb-0">
             {grupos.map((grupo) => (
-              <div key={grupo} className="flex lg:flex-col gap-1 shrink-0">
+              <div key={grupo} className="flex lg:flex-col gap-0.5 shrink-0">
                 {!sidebarCompacta && (
-                  <div className="hidden lg:block px-2 pt-1 pb-0.5 text-[10px] font-semibold tracking-wider text-zinc-500 uppercase">
+                  <div className="hidden lg:block px-2.5 pt-1.5 pb-1 text-[10px] font-semibold tracking-wider text-zinc-500 uppercase">
                     {grupo}
                   </div>
                 )}
                 {NAV_ITEMS.filter((it) => it.grupo === grupo).map((it) => {
                   const active = modulo === it.id;
+                  const Icon = it.icon;
                   return (
                     <button
                       key={it.id}
                       type="button"
                       onClick={() => setModulo(it.id)}
                       title={`${it.label} (${it.shortcut})`}
-                      className={`px-2.5 py-2 rounded-md text-xs font-medium transition flex items-center justify-between gap-2 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                      className={`px-2.5 py-2 rounded-lg text-xs font-medium transition-colors flex items-center justify-between gap-2 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                         active
-                          ? "bg-emerald-600 text-zinc-950 font-semibold"
-                          : "text-zinc-300 hover:bg-zinc-900 border border-transparent hover:border-zinc-800"
+                          ? "bg-indigo-500/15 text-[#FAFAFA] border border-indigo-500/30"
+                          : "text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-white/[0.04] border border-transparent"
                       }`}
                     >
-                      <span className="truncate">
-                        {sidebarCompacta ? it.shortcut.replace("Alt+", "") : it.label}
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            active ? "text-indigo-400" : "text-[#A1A1AA]"
+                          }`}
+                          strokeWidth={1.75}
+                        />
+                        {!sidebarCompacta && <span className="truncate">{it.label}</span>}
                       </span>
                       {!sidebarCompacta && (
-                        <span
-                          className={`hidden lg:inline font-mono text-[10px] px-1 rounded ${
-                            active
-                              ? "bg-emerald-700/40 text-zinc-950"
-                              : "bg-zinc-900 text-zinc-500 border border-zinc-800"
-                          }`}
-                        >
-                          {it.shortcut}
+                        <span className="hidden lg:inline font-mono text-[10px] text-zinc-500 tabular-nums">
+                          {it.shortcut.replace("Alt+", "⌥")}
                         </span>
                       )}
                     </button>
@@ -318,66 +366,118 @@ export function App() {
           </nav>
         </div>
 
-        {/* Pie estado del sistema y sesión */}
-        <div className="hidden lg:block p-3 border-t border-zinc-900 space-y-2 text-[11px] font-mono">
+        {/* Estado offline / respaldo en la parte inferior */}
+        <div className="hidden lg:block p-3 border-t border-white/[0.08] space-y-2 text-[11px]">
           {!sidebarCompacta && (
-            <div className="flex items-center justify-between text-zinc-400">
-              <span>Motor SQLite</span>
-              <span className={walOk ? "text-emerald-400" : "text-amber-400"}>
-                {walOk ? "WAL · OK" : "REVISAR"}
-              </span>
+            <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-2.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[#A1A1AA]">SQLite Offline</span>
+                <StatusBadge tone={walOk ? "emerald" : "amber"}>
+                  {walOk ? "WAL · OK" : "REVISAR"}
+                </StatusBadge>
+              </div>
+              {health && (
+                <div className="text-[10px] font-mono text-zinc-500 tabular-nums">
+                  {health.total_backups} respaldo(s) locales
+                </div>
+              )}
             </div>
           )}
+
           {sesion?.usuario && (
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="w-full px-2.5 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-left truncate"
+              className="w-full px-2.5 py-1.5 rounded-lg bg-[#18181B] hover:bg-white/[0.08] border border-white/10 text-[#A1A1AA] hover:text-[#FAFAFA] flex items-center justify-center lg:justify-between gap-2 text-xs"
               title="Bloquear sesión actual"
             >
-              {sidebarCompacta
-                ? "Lock"
-                : `${sesion.usuario.username} (${sesion.usuario.rol}) · Bloquear`}
+              <span className="flex items-center gap-2 truncate">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                {!sidebarCompacta && (
+                  <span className="truncate font-mono">
+                    {sesion.usuario.username} ({sesion.usuario.rol})
+                  </span>
+                )}
+              </span>
             </button>
           )}
         </div>
       </aside>
 
-      {/* Contenido principal */}
+      {/* Área principal */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="border-b border-zinc-800/80 bg-zinc-950/80 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-base font-semibold tracking-tight text-zinc-50">
+        {/* Barra superior limpia */}
+        <header className="border-b border-white/[0.08] bg-[#09090B]/95 backdrop-blur px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-semibold tracking-tight text-[#FAFAFA] truncate">
               {infoModulo.titulo}
             </h1>
-            <p className="text-xs text-zinc-400">{infoModulo.subtitulo}</p>
+            <p className="text-xs text-[#A1A1AA] truncate">{infoModulo.subtitulo}</p>
           </div>
-          <div className="flex items-center gap-2">
-            {sesion?.usuario && (
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                className="lg:hidden px-2.5 py-1 rounded bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-200"
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {periodos.length > 0 && (
+              <select
+                value={periodoActivoId ?? ""}
+                onChange={(e) =>
+                  setPeriodoActivoId(e.target.value ? Number(e.target.value) : null)
+                }
+                className={selectClass("font-mono text-xs tabular-nums")}
+                aria-label="Periodo activo"
               >
-                {sesion.usuario.username} · Bloquear
-              </button>
+                {periodos.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.codigo} · {p.nombre} [{p.estado}]
+                  </option>
+                ))}
+              </select>
             )}
-            <span className={badgeClass(walOk ? "emerald" : "amber")}>
-              {walOk ? "100% OFFLINE · CENTAVOS" : "OFFLINE"}
-            </span>
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#111114] hover:bg-[#18181B] px-3 py-1.5 text-xs text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Buscar empleado o ir a...</span>
+              <kbd className="px-1.5 py-0.5 rounded bg-[#18181B] border border-white/10 font-mono text-[10px] text-[#FAFAFA]">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setModulo(modulo === "PRENOMINA" ? "IMPRESION" : "PRENOMINA")}
+              className={btnClass("primary")}
+            >
+              <Calculator className="w-3.5 h-3.5" />
+              <span>{modulo === "PRENOMINA" ? "Imprimir Lote" : "Calcular Pre-nómina"}</span>
+            </button>
           </div>
         </header>
 
-        <main className="flex-1 px-5 py-5 max-w-[1400px] w-full mx-auto">
+        <main className="flex-1 px-5 py-5 max-w-[1440px] w-full mx-auto">
+          {modulo === "DASHBOARD" && (
+            <DashboardView
+              periodos={periodos}
+              periodoId={periodoActivoId}
+              onNavigateModulo={(m) => setModulo(m)}
+              onJumpToEmpleado={(eid) => {
+                setFocusEmpleadoId(eid);
+                setModulo("EMPLEADOS");
+              }}
+            />
+          )}
           {modulo === "EMPLEADOS" && (
             <EmpleadosView
               sucursales={sucursales}
-              onRefreshSucursales={cargarSucursales}
+              onRefreshSucursales={cargarDatosShell}
               onIrSucursales={() => setModulo("SUCURSALES")}
+              focusEmpleadoId={focusEmpleadoId}
             />
           )}
           {modulo === "SUCURSALES" && (
-            <SucursalesView sucursales={sucursales} onRefresh={cargarSucursales} />
+            <SucursalesView sucursales={sucursales} onRefresh={cargarDatosShell} />
           )}
           {modulo === "INCIDENCIAS" && <IncidenciasView sucursales={sucursales} />}
           {modulo === "PRESTAMOS" && <PrestamosView />}
@@ -390,12 +490,29 @@ export function App() {
               sesion={sesion}
               onSesionChange={(s) => {
                 setSesion(s);
-                void cargarSucursales();
+                void cargarDatosShell();
               }}
             />
           )}
         </main>
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        screens={NAV_ITEMS.map((n) => ({
+          id: n.id,
+          label: n.label,
+          shortcut: n.shortcut,
+          grupo: n.grupo,
+        }))}
+        empleados={empleadosGlobal}
+        onSelectScreen={(id) => setModulo(id as ModuloActivo)}
+        onSelectEmpleado={(eid) => {
+          setFocusEmpleadoId(eid);
+          setModulo("EMPLEADOS");
+        }}
+      />
     </div>
   );
 }

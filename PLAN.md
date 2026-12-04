@@ -98,3 +98,16 @@
 - **Excel con fórmulas y verificación cruzada:** [reportes.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/reportes.rs) exporta libros `.xlsx` mediante `rust_xlsxwriter` con fórmulas reales (`=F{row}-G{row}`, `=SUM`, `=COUNTIF`, `=SUMIF`) y la prueba unitaria valida las hojas resultantes con `calamine`.
 - **Seguridad y cifrado local offline:** [seguridad.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/domain/seguridad.rs) implementa PBKDF2-HMAC-SHA256 (100,000 iteraciones con sal aleatoria de 16 bytes) para contraseñas, verificación en tiempo constante, control de roles en [commands.rs](file:///d:/ARIS/Documents/12.-%20RH/src-tauri/src/commands.rs) y cifrado autenticado `AES-256-GCM` para respaldos `.rhbak`.
 - **Estado del proyecto:** Todas las etapas (0 a 5) completadas y verificadas. Listo para uso en Windows o empaquetado de instalador con `npm run tauri build`.
+
+---
+
+## Rediseño Visual 2026 (Dark Precision)
+- [x] **Fase 1 — Layout General y Dashboard Bento:**
+  - Verificado Tailwind CSS v4 (`@tailwindcss/vite` + `@import "tailwindcss"` + `@theme` en [index.css](file:///d:/ARIS/Documents/12.-%20RH/src/index.css), sin `tailwind.config.js`).
+  - Instalados `lucide-react ^1.87.0` y `recharts ^3.11.3` compatibles con React 19.
+  - Reescritos [App.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/App.tsx), [primitives.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/ui/primitives.tsx), [SlideDrawer.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/ui/SlideDrawer.tsx), [CommandPalette.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/ui/CommandPalette.tsx) (`Ctrl+K`) y [DashboardView.tsx](file:///d:/ARIS/Documents/12.-%20RH/src/components/DashboardView.tsx) (4 KPIs, barras apiladas Efectivo vs. Tarjeta, tendencia de costo, progreso de revisión/impresión, alertas accionables con Drawer y modo vista previa demo).
+  - Validado `npm run build`, `cargo check` y `cargo test` (17/17 aprobadas) sin modificar `src-tauri/`.
+- [ ] **Fase 2 — Revisión e Impresión de Recibos en Lote (`RecibosImpresionView`)**
+- [ ] **Fase 3 — Pre-nómina y Auditor de Contadora (`PrenominaView` y `AuditorExcelView`)**
+- [ ] **Fase 4 — Préstamos y Vales (`PrestamosView`)**
+- [ ] **Fase 5 — Empleados, Incidencias, Sucursales y Seguridad (`EmpleadosView`, `IncidenciasView`, `SucursalesView`, `SeguridadView`)**
