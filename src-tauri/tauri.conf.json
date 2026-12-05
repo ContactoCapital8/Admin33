@@ -36,8 +36,10 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
-      "endpoints": [],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM2MzhCODUxN0UxQzhEOTYKUldTV2pSeCtVYmc0TnJHYS9mbXAxS3JpUDAvSDVEdWdiMDRvcmI1N0hFY1FCZ2s3My9CUXVNL2IK",
+      "endpoints": [
+        "https://github.com/ContactoCapital8/Admin33/releases/latest/download/latest.json"
+      ],
       "windows": {
         "installMode": "passive"
       }
