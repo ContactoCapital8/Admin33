@@ -29,6 +29,8 @@ pub struct ReciboNomina {
     pub id: i64,
     pub periodo_id: i64,
     pub empleado_id: i64,
+    pub tipo_recibo: String,
+    pub patron_usado: String,
     pub numero_empleado: String,
     pub nombre_completo: String,
     pub sucursal_id: i64,
@@ -90,7 +92,7 @@ pub struct ResumenNominaPeriodo {
 pub fn separar_esquema_pago(
     neto_centavos: i64,
     esquema_pago: &str,
-    monto_tarjeta_fijo_centavos: i64,
+    monto_tarjeta_referencia_centavos: i64,
 ) -> AppResult<(i64, i64)> {
     if neto_centavos <= 0 {
         return Ok((0, 0));
@@ -99,12 +101,18 @@ pub fn separar_esquema_pago(
         "EFECTIVO" => Ok((0, neto_centavos)),
         "TARJETA" => Ok((neto_centavos, 0)),
         "MIXTO" => {
-            if monto_tarjeta_fijo_centavos <= 0 {
+            if monto_tarjeta_referencia_centavos <= 0 {
                 return Err(AppError::ReglaNegocio(
                     "Empleado MIXTO sin monto fijo de tarjeta configurado".into(),
                 ));
             }
-            let tarjeta = neto_centavos.min(monto_tarjeta_fijo_centavos);
+            let tarjeta = neto_centavos.min(monto_tarjeta_referencia_centavos);
+            let efectivo = neto_centavos - tarjeta;
+            Ok((tarjeta, efectivo))
+        }
+        "MIXTO_VARIABLE" => {
+            let tarjeta_req = monto_tarjeta_referencia_centavos.max(0);
+            let tarjeta = neto_centavos.min(tarjeta_req);
             let efectivo = neto_centavos - tarjeta;
             Ok((tarjeta, efectivo))
         }
@@ -112,6 +120,218 @@ pub fn separar_esquema_pago(
             "Esquema de pago desconocido '{other}'"
         ))),
     }
+}
+
+/// Convierte incidencia individual en partida de recibo (compartido por recibo ORDINARIO y HORAS_EXTRA).
+fn construir_partida_incidencia(
+    inc_id: i64,
+    tipo: &str,
+    cant_cent: i64,
+    monto_exp: i64,
+    desc: &str,
+    sueldo_diario_centavos: i64,
+    tarifa_hora_centavos: i64,
+    dias_ausencia_centesimas: &mut i64,
+) -> AppResult<Option<(String, String, String, i64, Option<i64>)>> {
+    let nota = if desc.is_empty() {
+        String::new()
+    } else {
+        format!(" ({desc})")
+    };
+    let res = match tipo {
+        "FALTA" | "PERMISO_SIN_GOCE" => {
+            *dias_ausencia_centesimas += cant_cent;
+            let monto = if monto_exp > 0 {
+                monto_exp
+            } else {
+                prorratear_centavos(sueldo_diario_centavos, cant_cent, 100)?
+            };
+            let cat = if tipo == "FALTA" {
+                "FALTA"
+            } else {
+                "PERMISO_SIN_GOCE"
+            };
+            Some((
+                "DEDUCCION".into(),
+                cat.into(),
+                format!("{tipo}{nota}"),
+                monto,
+                Some(inc_id),
+            ))
+        }
+        "INCAPACIDAD" => {
+            *dias_ausencia_centesimas += cant_cent;
+            if monto_exp > 0 {
+                Some((
+                    "DEDUCCION".into(),
+                    "DESCUENTO".into(),
+                    format!("Incapacidad{nota}"),
+                    monto_exp,
+                    Some(inc_id),
+                ))
+            } else {
+                None
+            }
+        }
+        "RETARDO" => (monto_exp > 0).then(|| {
+            (
+                "DEDUCCION".into(),
+                "RETARDO".into(),
+                format!("Retardo{nota}"),
+                monto_exp,
+                Some(inc_id),
+            )
+        }),
+        "HORA_EXTRA" => {
+            let monto = if monto_exp > 0 {
+                monto_exp
+            } else {
+                prorratear_centavos(sueldo_diario_centavos, cant_cent, 400)?
+            };
+            Some((
+                "PERCEPCION".into(),
+                "HORA_EXTRA".into(),
+                format!("Horas extra{nota}"),
+                monto,
+                Some(inc_id),
+            ))
+        }
+        "HORA_EXTRA_SEPARADA" => {
+            let monto = if monto_exp > 0 {
+                monto_exp
+            } else if tarifa_hora_centavos > 0 {
+                prorratear_centavos(tarifa_hora_centavos, cant_cent, 100)?
+            } else {
+                prorratear_centavos(sueldo_diario_centavos, cant_cent, 400)?
+            };
+            Some((
+                "PERCEPCION".into(),
+                "HORA_EXTRA_SEPARADA".into(),
+                if desc.is_empty() {
+                    "Horas extra (vale separado)".into()
+                } else {
+                    desc.to_string()
+                },
+                monto,
+                Some(inc_id),
+            ))
+        }
+        "PRIMA_DOMINICAL" => Some((
+            "PERCEPCION".into(),
+            "PRIMA_DOMINICAL".into(),
+            if desc.is_empty() {
+                "Prima dominical".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        "APOYO" => Some((
+            "PERCEPCION".into(),
+            "APOYO".into(),
+            if desc.is_empty() {
+                "Apoyo".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        "DESAYUNO" => Some((
+            "PERCEPCION".into(),
+            "DESAYUNO".into(),
+            if desc.is_empty() {
+                "Desayuno".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        "VACACIONES" => {
+            let monto = if monto_exp > 0 {
+                monto_exp
+            } else {
+                prorratear_centavos(sueldo_diario_centavos, cant_cent, 100)?
+            };
+            Some((
+                "PERCEPCION".into(),
+                "VACACIONES".into(),
+                format!("Vacaciones{nota}"),
+                monto,
+                Some(inc_id),
+            ))
+        }
+        "BONO" => Some((
+            "PERCEPCION".into(),
+            "BONO".into(),
+            if desc.is_empty() {
+                "Bono".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        "FONACOT" => Some((
+            "DEDUCCION".into(),
+            "FONACOT".into(),
+            if desc.is_empty() {
+                "FONACOT".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        "INFONAVIT" => Some((
+            "DEDUCCION".into(),
+            "INFONAVIT".into(),
+            if desc.is_empty() {
+                "INFONAVIT".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        "TICKETS" => Some((
+            "DEDUCCION".into(),
+            "TICKETS".into(),
+            if desc.is_empty() {
+                "Tickets (crédito personal)".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        "FALTANTES" => Some((
+            "DEDUCCION".into(),
+            "FALTANTES".into(),
+            if desc.is_empty() {
+                "Faltantes de caja".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        "DESCUENTO" => Some((
+            "DEDUCCION".into(),
+            "DESCUENTO".into(),
+            if desc.is_empty() {
+                "Descuento".into()
+            } else {
+                desc.to_string()
+            },
+            monto_exp,
+            Some(inc_id),
+        )),
+        _ => None,
+    };
+    Ok(res)
 }
 
 /// Calcula monto entero en centavos con `Decimal`: `(base_centavos * num) / den` redondeado a centavos.
@@ -147,8 +367,8 @@ pub fn calcular_prenomina_periodo(
 
     // Seleccionar empleados elegibles para este periodo: activos ingresados <= fin o bajas cuya baja >= inicio.
     let mut emp_stmt = conn.prepare(
-        "SELECT id, numero_empleado, nombre_completo, sucursal_id, fecha_ingreso, fecha_baja,
-                estado, esquema_pago, monto_tarjeta_fijo_centavos
+        "SELECT id, numero_empleado, nombre_completo, sucursal_id, patron, fecha_ingreso, fecha_baja,
+                estado, esquema_pago, monto_tarjeta_fijo_centavos, modalidad_sueldo, tarifa_hora_centavos
          FROM empleados
          WHERE fecha_ingreso <= ?1
            AND (estado = 'ACTIVO' OR (estado = 'BAJA' AND fecha_baja >= ?2))
@@ -160,10 +380,13 @@ pub fn calcular_prenomina_periodo(
         numero_empleado: String,
         nombre_completo: String,
         sucursal_id: i64,
+        patron: String,
         fecha_ingreso: String,
         fecha_baja: Option<String>,
         esquema_pago: String,
         monto_tarjeta_fijo_centavos: i64,
+        modalidad_sueldo: String,
+        tarifa_hora_centavos: i64,
     }
 
     let emp_rows = emp_stmt.query_map(params![periodo.fecha_fin, periodo.fecha_inicio], |r| {
@@ -172,10 +395,13 @@ pub fn calcular_prenomina_periodo(
             numero_empleado: r.get(1)?,
             nombre_completo: r.get(2)?,
             sucursal_id: r.get(3)?,
-            fecha_ingreso: r.get(4)?,
-            fecha_baja: r.get(5)?,
-            esquema_pago: r.get(7)?,
-            monto_tarjeta_fijo_centavos: r.get(8)?,
+            patron: r.get(4)?,
+            fecha_ingreso: r.get(5)?,
+            fecha_baja: r.get(6)?,
+            esquema_pago: r.get(8)?,
+            monto_tarjeta_fijo_centavos: r.get(9)?,
+            modalidad_sueldo: r.get(10)?,
+            tarifa_hora_centavos: r.get(11)?,
         })
     })?;
 
@@ -185,36 +411,55 @@ pub fn calcular_prenomina_periodo(
     }
     drop(emp_stmt);
 
-    // Conservar ajustes manuales auditados existentes por empleado antes de regenerar el borrador.
+    // Cargar dispersiones variables de tarjeta capturadas para este periodo.
+    let mut dispersiones_tarjeta: std::collections::HashMap<i64, i64> =
+        std::collections::HashMap::new();
+    {
+        let mut disp_stmt = conn.prepare(
+            "SELECT empleado_id, tarjeta_centavos
+             FROM dispersion_tarjeta_periodo
+             WHERE periodo_id = ?1",
+        )?;
+        let disp_rows = disp_stmt.query_map(params![periodo_id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })?;
+        for row in disp_rows {
+            let (eid, tarjeta) = row?;
+            dispersiones_tarjeta.insert(eid, tarjeta);
+        }
+    }
+
+    // Conservar ajustes manuales auditados existentes por (empleado, tipo_recibo) antes de regenerar el borrador.
+    #[derive(Clone)]
     struct AjusteManualGuardado {
         naturaleza: String,
         concepto: String,
         monto_centavos: i64,
         motivo_ajuste: String,
     }
-    let mut ajustes_previos: std::collections::HashMap<i64, Vec<AjusteManualGuardado>> =
+    let mut ajustes_previos: std::collections::HashMap<(i64, String), Vec<AjusteManualGuardado>> =
         std::collections::HashMap::new();
     {
         let mut aj_stmt = conn.prepare(
-            "SELECT r.empleado_id, rp.naturaleza, rp.concepto, rp.monto_centavos, rp.motivo_ajuste
+            "SELECT r.empleado_id, r.tipo_recibo, rp.naturaleza, rp.concepto, rp.monto_centavos, rp.motivo_ajuste
              FROM recibo_partidas rp
              JOIN recibos r ON r.id = rp.recibo_id
              WHERE r.periodo_id = ?1 AND rp.es_ajuste_manual = 1",
         )?;
         let aj_rows = aj_stmt.query_map(params![periodo_id], |r| {
             Ok((
-                r.get::<_, i64>(0)?,
+                (r.get::<_, i64>(0)?, r.get::<_, String>(1)?),
                 AjusteManualGuardado {
-                    naturaleza: r.get(1)?,
-                    concepto: r.get(2)?,
-                    monto_centavos: r.get(3)?,
-                    motivo_ajuste: r.get::<_, Option<String>>(4)?.unwrap_or_default(),
+                    naturaleza: r.get(2)?,
+                    concepto: r.get(3)?,
+                    monto_centavos: r.get(4)?,
+                    motivo_ajuste: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
                 },
             ))
         })?;
         for row in aj_rows {
-            let (eid, aj) = row?;
-            ajustes_previos.entry(eid).or_default().push(aj);
+            let (clave, aj) = row?;
+            ajustes_previos.entry(clave).or_default().push(aj);
         }
     }
 
@@ -284,31 +529,121 @@ pub fn calcular_prenomina_periodo(
         let mut partidas: Vec<NuevaPartida> = Vec::new();
         let mut alertas: Vec<NuevaAlerta> = Vec::new();
 
-        // 1. Sueldo base completo o proporcional si ingresó/egresó dentro del periodo.
+        // Leer incidencias del empleado y separar ORDINARIO vs vale separado HORAS_EXTRA.
+        struct IncidenciaRow {
+            id: i64,
+            tipo: String,
+            recibo_destino: String,
+            cantidad_centesimas: i64,
+            monto_centavos: i64,
+            descripcion: String,
+        }
+        let mut incidencias_ord = Vec::new();
+        let mut incidencias_he = Vec::new();
+        {
+            let mut inc_stmt = tx.prepare(
+                "SELECT id, tipo, recibo_destino, cantidad_centesimas, monto_centavos, descripcion
+                 FROM incidencias
+                 WHERE empleado_id = ?1 AND periodo_id = ?2
+                 ORDER BY fecha ASC, id ASC",
+            )?;
+            let inc_rows = inc_stmt.query_map(params![emp.id, periodo_id], |r| {
+                Ok(IncidenciaRow {
+                    id: r.get(0)?,
+                    tipo: r.get(1)?,
+                    recibo_destino: r.get(2)?,
+                    cantidad_centesimas: r.get(3)?,
+                    monto_centavos: r.get(4)?,
+                    descripcion: r.get(5)?,
+                })
+            })?;
+            for row in inc_rows {
+                let item = row?;
+                if item.recibo_destino == "HORAS_EXTRA" || item.tipo == "HORA_EXTRA_SEPARADA" {
+                    incidencias_he.push(item);
+                } else {
+                    incidencias_ord.push(item);
+                }
+            }
+        }
+
+        // 1. Sueldo base ordinario: automático por Horas × Tarifa (POR_HORA) o fijo/proporcional (FIJO_PERIODO).
         let dias_cubiertos = (fin_ef - inicio_ef).num_days() + 1;
         let dias_rango_periodo = (p_fin - p_inicio).num_days() + 1;
-        let sueldo_periodo = if dias_cubiertos >= dias_rango_periodo {
-            salario.sueldo_base_centavos
-        } else {
-            let prop = salario
-                .sueldo_diario_centavos
-                .saturating_mul(dias_cubiertos);
-            prop.min(salario.sueldo_base_centavos)
-        };
-
-        partidas.push(NuevaPartida {
-            naturaleza: "PERCEPCION".into(),
-            categoria: "SUELDO_BASE".into(),
-            concepto: if dias_cubiertos >= dias_rango_periodo {
-                format!("Sueldo base ({})", periodo.nombre)
+        let sueldo_periodo = if emp.modalidad_sueldo == "POR_HORA" {
+            let mut horas_tot_cent = 0i64;
+            let mut primera_inc_horas: Option<i64> = None;
+            for item in incidencias_ord.iter().filter(|i| i.tipo == "HORAS_TRABAJADAS") {
+                horas_tot_cent += item.cantidad_centesimas;
+                if primera_inc_horas.is_none() {
+                    primera_inc_horas = Some(item.id);
+                }
+            }
+            if horas_tot_cent > 0 {
+                let prod = (horas_tot_cent as i128) * (emp.tarifa_hora_centavos as i128);
+                let monto_horas = ((prod + 50) / 100) as i64;
+                let hrs_entero = horas_tot_cent / 100;
+                let hrs_dec = horas_tot_cent % 100;
+                let tarifa_ent = emp.tarifa_hora_centavos / 100;
+                let tarifa_dec = emp.tarifa_hora_centavos % 100;
+                partidas.push(NuevaPartida {
+                    naturaleza: "PERCEPCION".into(),
+                    categoria: "HORAS_TRABAJADAS".into(),
+                    concepto: format!(
+                        "Horas trabajadas ({hrs_entero}.{hrs_dec:02} hrs x ${tarifa_ent}.{tarifa_dec:02})"
+                    ),
+                    monto_centavos: monto_horas,
+                    incidencia_id: primera_inc_horas,
+                    es_ajuste_manual: false,
+                    motivo_ajuste: None,
+                });
+                monto_horas
             } else {
-                format!("Sueldo proporcional ({dias_cubiertos} días)")
-            },
-            monto_centavos: sueldo_periodo,
-            incidencia_id: None,
-            es_ajuste_manual: false,
-            motivo_ajuste: None,
-        });
+                alertas.push(NuevaAlerta {
+                    empleado_id: emp.id,
+                    severidad: "ADVERTENCIA".into(),
+                    codigo: "HORAS_NO_CAPTURADAS".into(),
+                    mensaje: format!(
+                        "Empleado {} ({}) es POR_HORA pero no tiene horas trabajadas capturadas en el periodo",
+                        emp.numero_empleado, emp.nombre_completo
+                    ),
+                });
+                partidas.push(NuevaPartida {
+                    naturaleza: "PERCEPCION".into(),
+                    categoria: "HORAS_TRABAJADAS".into(),
+                    concepto: "Horas trabajadas (0.00 hrs pendientes)".into(),
+                    monto_centavos: 0,
+                    incidencia_id: None,
+                    es_ajuste_manual: false,
+                    motivo_ajuste: None,
+                });
+                0
+            }
+        } else {
+            let sueldo_fijo = if dias_cubiertos >= dias_rango_periodo {
+                salario.sueldo_base_centavos
+            } else {
+                let prop = salario
+                    .sueldo_diario_centavos
+                    .saturating_mul(dias_cubiertos);
+                prop.min(salario.sueldo_base_centavos)
+            };
+
+            partidas.push(NuevaPartida {
+                naturaleza: "PERCEPCION".into(),
+                categoria: "SUELDO_BASE".into(),
+                concepto: if dias_cubiertos >= dias_rango_periodo {
+                    format!("Sueldo base ({})", periodo.nombre)
+                } else {
+                    format!("Sueldo proporcional ({dias_cubiertos} días)")
+                },
+                monto_centavos: sueldo_fijo,
+                incidencia_id: None,
+                es_ajuste_manual: false,
+                motivo_ajuste: None,
+            });
+            sueldo_fijo
+        };
 
         // 2. Conceptos recurrentes vigentes en el rango del periodo.
         {
@@ -346,130 +681,57 @@ pub fn calcular_prenomina_periodo(
             }
         }
 
-        // 3. Incidencias del periodo.
+        // 3. Incidencias ordinarias del periodo.
         let mut dias_ausencia_centesimas: i64 = 0;
-        {
-            let mut inc_stmt = tx.prepare(
-                "SELECT id, tipo, cantidad_centesimas, monto_centavos, descripcion
-                 FROM incidencias
-                 WHERE empleado_id = ?1 AND periodo_id = ?2
-                 ORDER BY fecha ASC, id ASC",
-            )?;
-            let inc_rows = inc_stmt.query_map(params![emp.id, periodo_id], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, i64>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, String>(4)?,
-                ))
-            })?;
-            for row in inc_rows {
-                let (inc_id, tipo, cant_cent, monto_exp, desc) = row?;
-                let nota = if desc.is_empty() {
-                    String::new()
-                } else {
-                    format!(" ({desc})")
-                };
-                match tipo.as_str() {
-                    "FALTA" | "PERMISO_SIN_GOCE" => {
-                        dias_ausencia_centesimas += cant_cent;
-                        let monto = if monto_exp > 0 {
-                            monto_exp
-                        } else {
-                            prorratear_centavos(salario.sueldo_diario_centavos, cant_cent, 100)?
-                        };
-                        let cat = if tipo == "FALTA" {
-                            "FALTA"
-                        } else {
-                            "PERMISO_SIN_GOCE"
-                        };
-                        partidas.push(NuevaPartida {
-                            naturaleza: "DEDUCCION".into(),
-                            categoria: cat.into(),
-                            concepto: format!("{tipo}{nota}"),
-                            monto_centavos: monto,
-                            incidencia_id: Some(inc_id),
-                            es_ajuste_manual: false,
-                            motivo_ajuste: None,
-                        });
-                    }
-                    "INCAPACIDAD" => {
-                        dias_ausencia_centesimas += cant_cent;
-                        if monto_exp > 0 {
-                            partidas.push(NuevaPartida {
-                                naturaleza: "DEDUCCION".into(),
-                                categoria: "DESCUENTO".into(),
-                                concepto: format!("Incapacidad{nota}"),
-                                monto_centavos: monto_exp,
-                                incidencia_id: Some(inc_id),
-                                es_ajuste_manual: false,
-                                motivo_ajuste: None,
-                            });
-                        }
-                    }
-                    "RETARDO" => {
-                        if monto_exp > 0 {
-                            partidas.push(NuevaPartida {
-                                naturaleza: "DEDUCCION".into(),
-                                categoria: "RETARDO".into(),
-                                concepto: format!("Retardo{nota}"),
-                                monto_centavos: monto_exp,
-                                incidencia_id: Some(inc_id),
-                                es_ajuste_manual: false,
-                                motivo_ajuste: None,
-                            });
-                        }
-                    }
-                    "HORA_EXTRA" => {
-                        // Hora extra doble LFT = (sueldo_diario / 8) * 2 * horas = sueldo_diario * horas_centesimas / 400
-                        let monto = if monto_exp > 0 {
-                            monto_exp
-                        } else {
-                            prorratear_centavos(salario.sueldo_diario_centavos, cant_cent, 400)?
-                        };
+        for item in &incidencias_ord {
+            if item.tipo == "HORAS_TRABAJADAS" {
+                if emp.modalidad_sueldo != "POR_HORA" {
+                    let monto = if item.monto_centavos > 0 {
+                        item.monto_centavos
+                    } else if emp.tarifa_hora_centavos > 0 {
+                        ((item.cantidad_centesimas as i128 * emp.tarifa_hora_centavos as i128 + 50)
+                            / 100) as i64
+                    } else {
+                        0
+                    };
+                    if monto > 0 {
                         partidas.push(NuevaPartida {
                             naturaleza: "PERCEPCION".into(),
-                            categoria: "HORA_EXTRA".into(),
-                            concepto: format!("Horas extra{nota}"),
+                            categoria: "HORAS_TRABAJADAS".into(),
+                            concepto: if item.descripcion.is_empty() {
+                                "Horas adicionales".into()
+                            } else {
+                                item.descripcion.clone()
+                            },
                             monto_centavos: monto,
-                            incidencia_id: Some(inc_id),
+                            incidencia_id: Some(item.id),
                             es_ajuste_manual: false,
                             motivo_ajuste: None,
                         });
                     }
-                    "BONO" => {
-                        partidas.push(NuevaPartida {
-                            naturaleza: "PERCEPCION".into(),
-                            categoria: "BONO".into(),
-                            concepto: if desc.is_empty() {
-                                "Bono".into()
-                            } else {
-                                desc
-                            },
-                            monto_centavos: monto_exp,
-                            incidencia_id: Some(inc_id),
-                            es_ajuste_manual: false,
-                            motivo_ajuste: None,
-                        });
-                    }
-                    "DESCUENTO" => {
-                        partidas.push(NuevaPartida {
-                            naturaleza: "DEDUCCION".into(),
-                            categoria: "DESCUENTO".into(),
-                            concepto: if desc.is_empty() {
-                                "Descuento".into()
-                            } else {
-                                desc
-                            },
-                            monto_centavos: monto_exp,
-                            incidencia_id: Some(inc_id),
-                            es_ajuste_manual: false,
-                            motivo_ajuste: None,
-                        });
-                    }
-                    _ => {}
                 }
+                continue;
+            }
+
+            if let Some((nat, cat, conc, monto, inc_opt)) = construir_partida_incidencia(
+                item.id,
+                &item.tipo,
+                item.cantidad_centesimas,
+                item.monto_centavos,
+                &item.descripcion,
+                salario.sueldo_diario_centavos,
+                emp.tarifa_hora_centavos,
+                &mut dias_ausencia_centesimas,
+            )? {
+                partidas.push(NuevaPartida {
+                    naturaleza: nat,
+                    categoria: cat,
+                    concepto: conc,
+                    monto_centavos: monto,
+                    incidencia_id: inc_opt,
+                    es_ajuste_manual: false,
+                    motivo_ajuste: None,
+                });
             }
         }
 
@@ -507,8 +769,8 @@ pub fn calcular_prenomina_periodo(
             }
         }
 
-        // 5. Reinyectar ajustes manuales auditados previos del borrador si existían.
-        if let Some(ajustes) = ajustes_previos.get(&emp.id) {
+        // 5. Reinyectar ajustes manuales auditados previos del borrador ordinario si existían.
+        if let Some(ajustes) = ajustes_previos.get(&(emp.id, "ORDINARIO".to_string())) {
             for aj in ajustes {
                 partidas.push(NuevaPartida {
                     naturaleza: aj.naturaleza.clone(),
@@ -535,8 +797,36 @@ pub fn calcular_prenomina_periodo(
             .sum();
         let neto = total_percepciones - total_deducciones;
 
+        let tarjeta_variable_ref = dispersiones_tarjeta.get(&emp.id).copied().unwrap_or(0);
+        let tarjeta_ref = if emp.esquema_pago == "MIXTO_VARIABLE" {
+            tarjeta_variable_ref
+        } else {
+            emp.monto_tarjeta_fijo_centavos
+        };
         let (pago_tarjeta, pago_efectivo) =
-            separar_esquema_pago(neto, &emp.esquema_pago, emp.monto_tarjeta_fijo_centavos)?;
+            separar_esquema_pago(neto, &emp.esquema_pago, tarjeta_ref)?;
+
+        if emp.esquema_pago == "MIXTO_VARIABLE" && tarjeta_variable_ref > 0 {
+            if neto < 0 {
+                alertas.push(NuevaAlerta {
+                    empleado_id: emp.id,
+                    severidad: "CRITICA".into(),
+                    codigo: "TARJETA_EXCEDE_SUELDO".into(),
+                    mensaje: format!(
+                        "Neto negativo ({neto} cts) impide cubrir tarjeta asignada ({tarjeta_variable_ref} cts)"
+                    ),
+                });
+            } else if tarjeta_variable_ref > neto {
+                alertas.push(NuevaAlerta {
+                    empleado_id: emp.id,
+                    severidad: "ADVERTENCIA".into(),
+                    codigo: "TARJETA_EXCEDE_SUELDO".into(),
+                    mensaje: format!(
+                        "Tarjeta capturada ({tarjeta_variable_ref} cts) excede el neto ordinario ({neto} cts); ajustada a {pago_tarjeta} cts"
+                    ),
+                });
+            }
+        }
 
         // Evaluar alertas matemáticas automáticas.
         if dias_ausencia_centesimas >= periodo.dias_periodo * 100 {
@@ -551,7 +841,7 @@ pub fn calcular_prenomina_periodo(
                 ),
             });
         }
-        if total_deducciones > total_percepciones || total_deducciones > sueldo_periodo {
+        if total_deducciones > total_percepciones || (sueldo_periodo > 0 && total_deducciones > sueldo_periodo) {
             alertas.push(NuevaAlerta {
                 empleado_id: emp.id,
                 severidad: if neto < 0 {
@@ -575,13 +865,14 @@ pub fn calcular_prenomina_periodo(
             });
         }
 
-        // Comparar variación > 20% contra último recibo CERRADO anterior.
+        // Comparar variación > 20% contra último recibo ORDINARIO CERRADO anterior.
         let neto_anterior_opt: Option<i64> = tx
             .query_row(
                 "SELECT r.neto_centavos
                  FROM recibos r
                  JOIN periodos p ON p.id = r.periodo_id
-                 WHERE r.empleado_id = ?1 AND p.estado = 'CERRADO' AND p.fecha_fin < ?2
+                 WHERE r.empleado_id = ?1 AND r.tipo_recibo = 'ORDINARIO'
+                   AND p.estado = 'CERRADO' AND p.fecha_fin < ?2
                  ORDER BY p.fecha_fin DESC, p.id DESC
                  LIMIT 1",
                 params![emp.id, periodo.fecha_inicio],
@@ -614,14 +905,15 @@ pub fn calcular_prenomina_periodo(
 
         tx.execute(
             "INSERT INTO recibos (
-                periodo_id, empleado_id, sucursal_id, salario_historial_id,
+                periodo_id, empleado_id, tipo_recibo, patron_usado, sucursal_id, salario_historial_id,
                 sueldo_base_usado_centavos, sueldo_diario_usado_centavos, esquema_pago_usado,
                 total_percepciones_centavos, total_deducciones_centavos, neto_centavos,
                 pago_tarjeta_centavos, pago_efectivo_centavos, congelado, estado_calculo
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13)",
+             ) VALUES (?1, ?2, 'ORDINARIO', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14)",
             params![
                 periodo_id,
                 emp.id,
+                emp.patron,
                 emp.sucursal_id,
                 salario.id,
                 sueldo_periodo,
@@ -671,6 +963,140 @@ pub fn calcular_prenomina_periodo(
                 ],
             )?;
         }
+
+        // 6. Recibo separado de HORAS_EXTRA (en EFECTIVO), si existen incidencias o ajustes dirigidos a HORAS_EXTRA.
+        let ajustes_he = ajustes_previos
+            .get(&(emp.id, "HORAS_EXTRA".to_string()))
+            .cloned()
+            .unwrap_or_default();
+        if !incidencias_he.is_empty() || !ajustes_he.is_empty() {
+            let mut partidas_he: Vec<NuevaPartida> = Vec::new();
+            let mut alertas_he: Vec<NuevaAlerta> = Vec::new();
+            let mut dummy_ausencia = 0i64;
+            for item in &incidencias_he {
+                if let Some((nat, cat, conc, monto, inc_opt)) = construir_partida_incidencia(
+                    item.id,
+                    &item.tipo,
+                    item.cantidad_centesimas,
+                    item.monto_centavos,
+                    &item.descripcion,
+                    salario.sueldo_diario_centavos,
+                    emp.tarifa_hora_centavos,
+                    &mut dummy_ausencia,
+                )? {
+                    partidas_he.push(NuevaPartida {
+                        naturaleza: nat,
+                        categoria: cat,
+                        concepto: conc,
+                        monto_centavos: monto,
+                        incidencia_id: inc_opt,
+                        es_ajuste_manual: false,
+                        motivo_ajuste: None,
+                    });
+                }
+            }
+            for aj in ajustes_he {
+                partidas_he.push(NuevaPartida {
+                    naturaleza: aj.naturaleza,
+                    categoria: "AJUSTE_AUDITADO".into(),
+                    concepto: aj.concepto,
+                    monto_centavos: aj.monto_centavos,
+                    incidencia_id: None,
+                    es_ajuste_manual: true,
+                    motivo_ajuste: Some(aj.motivo_ajuste),
+                });
+            }
+
+            if !partidas_he.is_empty() {
+                let perc_he: i64 = partidas_he
+                    .iter()
+                    .filter(|p| p.naturaleza == "PERCEPCION")
+                    .map(|p| p.monto_centavos)
+                    .sum();
+                let ded_he: i64 = partidas_he
+                    .iter()
+                    .filter(|p| p.naturaleza == "DEDUCCION")
+                    .map(|p| p.monto_centavos)
+                    .sum();
+                let neto_he = perc_he - ded_he;
+                let efectivo_he = neto_he.max(0);
+
+                if neto_he < 0 {
+                    alertas_he.push(NuevaAlerta {
+                        empleado_id: emp.id,
+                        severidad: "CRITICA".into(),
+                        codigo: "NETO_NEGATIVO".into(),
+                        mensaje: format!(
+                            "Vale separado de Horas Extra con neto negativo: {neto_he} centavos"
+                        ),
+                    });
+                }
+
+                let estado_he = if alertas_he.is_empty() {
+                    "CALCULADO"
+                } else {
+                    "CON_ALERTAS"
+                };
+
+                tx.execute(
+                    "INSERT INTO recibos (
+                        periodo_id, empleado_id, tipo_recibo, patron_usado, sucursal_id, salario_historial_id,
+                        sueldo_base_usado_centavos, sueldo_diario_usado_centavos, esquema_pago_usado,
+                        total_percepciones_centavos, total_deducciones_centavos, neto_centavos,
+                        pago_tarjeta_centavos, pago_efectivo_centavos, congelado, estado_calculo
+                     ) VALUES (?1, ?2, 'HORAS_EXTRA', ?3, ?4, ?5, 0, ?6, 'EFECTIVO', ?7, ?8, ?9, 0, ?10, 0, ?11)",
+                    params![
+                        periodo_id,
+                        emp.id,
+                        emp.patron,
+                        emp.sucursal_id,
+                        salario.id,
+                        salario.sueldo_diario_centavos,
+                        perc_he,
+                        ded_he,
+                        neto_he,
+                        efectivo_he,
+                        estado_he
+                    ],
+                )?;
+                let recibo_he_id = tx.last_insert_rowid();
+
+                for p in &partidas_he {
+                    tx.execute(
+                        "INSERT INTO recibo_partidas (
+                            recibo_id, naturaleza, categoria, concepto, monto_centavos,
+                            incidencia_id, prestamo_abono_id, es_ajuste_manual, motivo_ajuste
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8)",
+                        params![
+                            recibo_he_id,
+                            p.naturaleza,
+                            p.categoria,
+                            p.concepto,
+                            p.monto_centavos,
+                            p.incidencia_id,
+                            if p.es_ajuste_manual { 1 } else { 0 },
+                            p.motivo_ajuste
+                        ],
+                    )?;
+                }
+
+                for a in &alertas_he {
+                    tx.execute(
+                        "INSERT INTO alertas_nomina (
+                            periodo_id, empleado_id, recibo_id, severidad, codigo, mensaje
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        params![
+                            periodo_id,
+                            a.empleado_id,
+                            recibo_he_id,
+                            a.severidad,
+                            a.codigo,
+                            a.mensaje
+                        ],
+                    )?;
+                }
+            }
+        }
     }
 
     registrar_auditoria(
@@ -696,7 +1122,8 @@ pub fn obtener_resumen_nomina_periodo(
     let periodo = obtener_periodo(conn, periodo_id)?;
 
     let mut rec_stmt = conn.prepare(
-        "SELECT r.id, r.periodo_id, r.empleado_id, e.numero_empleado, e.nombre_completo,
+        "SELECT r.id, r.periodo_id, r.empleado_id, r.tipo_recibo, r.patron_usado,
+                e.numero_empleado, e.nombre_completo,
                 r.sucursal_id, s.nombre, r.salario_historial_id,
                 r.sueldo_base_usado_centavos, r.sueldo_diario_usado_centavos,
                 r.esquema_pago_usado, r.total_percepciones_centavos, r.total_deducciones_centavos,
@@ -706,29 +1133,31 @@ pub fn obtener_resumen_nomina_periodo(
          JOIN empleados e ON e.id = r.empleado_id
          JOIN sucursales s ON s.id = r.sucursal_id
          WHERE r.periodo_id = ?1
-         ORDER BY s.nombre ASC, e.nombre_completo ASC",
+         ORDER BY r.patron_usado ASC, s.nombre ASC, e.nombre_completo ASC, (r.tipo_recibo = 'ORDINARIO') DESC",
     )?;
     let rec_rows = rec_stmt.query_map(params![periodo_id], |row| {
         Ok(ReciboNomina {
             id: row.get(0)?,
             periodo_id: row.get(1)?,
             empleado_id: row.get(2)?,
-            numero_empleado: row.get(3)?,
-            nombre_completo: row.get(4)?,
-            sucursal_id: row.get(5)?,
-            sucursal_nombre: row.get(6)?,
-            salario_historial_id: row.get(7)?,
-            sueldo_base_usado_centavos: row.get(8)?,
-            sueldo_diario_usado_centavos: row.get(9)?,
-            esquema_pago_usado: row.get(10)?,
-            total_percepciones_centavos: row.get(11)?,
-            total_deducciones_centavos: row.get(12)?,
-            neto_centavos: row.get(13)?,
-            pago_tarjeta_centavos: row.get(14)?,
-            pago_efectivo_centavos: row.get(15)?,
-            congelado: row.get::<_, i64>(16)? == 1,
-            estado_calculo: row.get(17)?,
-            calculado_at: row.get(18)?,
+            tipo_recibo: row.get(3)?,
+            patron_usado: row.get(4)?,
+            numero_empleado: row.get(5)?,
+            nombre_completo: row.get(6)?,
+            sucursal_id: row.get(7)?,
+            sucursal_nombre: row.get(8)?,
+            salario_historial_id: row.get(9)?,
+            sueldo_base_usado_centavos: row.get(10)?,
+            sueldo_diario_usado_centavos: row.get(11)?,
+            esquema_pago_usado: row.get(12)?,
+            total_percepciones_centavos: row.get(13)?,
+            total_deducciones_centavos: row.get(14)?,
+            neto_centavos: row.get(15)?,
+            pago_tarjeta_centavos: row.get(16)?,
+            pago_efectivo_centavos: row.get(17)?,
+            congelado: row.get::<_, i64>(18)? == 1,
+            estado_calculo: row.get(19)?,
+            calculado_at: row.get(20)?,
         })
     })?;
 
@@ -813,7 +1242,8 @@ pub fn obtener_recibo_con_partidas(
 ) -> AppResult<ReciboConPartidas> {
     let recibo = conn
         .query_row(
-            "SELECT r.id, r.periodo_id, r.empleado_id, e.numero_empleado, e.nombre_completo,
+            "SELECT r.id, r.periodo_id, r.empleado_id, r.tipo_recibo, r.patron_usado,
+                    e.numero_empleado, e.nombre_completo,
                     r.sucursal_id, s.nombre, r.salario_historial_id,
                     r.sueldo_base_usado_centavos, r.sueldo_diario_usado_centavos,
                     r.esquema_pago_usado, r.total_percepciones_centavos, r.total_deducciones_centavos,
@@ -829,22 +1259,24 @@ pub fn obtener_recibo_con_partidas(
                     id: row.get(0)?,
                     periodo_id: row.get(1)?,
                     empleado_id: row.get(2)?,
-                    numero_empleado: row.get(3)?,
-                    nombre_completo: row.get(4)?,
-                    sucursal_id: row.get(5)?,
-                    sucursal_nombre: row.get(6)?,
-                    salario_historial_id: row.get(7)?,
-                    sueldo_base_usado_centavos: row.get(8)?,
-                    sueldo_diario_usado_centavos: row.get(9)?,
-                    esquema_pago_usado: row.get(10)?,
-                    total_percepciones_centavos: row.get(11)?,
-                    total_deducciones_centavos: row.get(12)?,
-                    neto_centavos: row.get(13)?,
-                    pago_tarjeta_centavos: row.get(14)?,
-                    pago_efectivo_centavos: row.get(15)?,
-                    congelado: row.get::<_, i64>(16)? == 1,
-                    estado_calculo: row.get(17)?,
-                    calculado_at: row.get(18)?,
+                    tipo_recibo: row.get(3)?,
+                    patron_usado: row.get(4)?,
+                    numero_empleado: row.get(5)?,
+                    nombre_completo: row.get(6)?,
+                    sucursal_id: row.get(7)?,
+                    sucursal_nombre: row.get(8)?,
+                    salario_historial_id: row.get(9)?,
+                    sueldo_base_usado_centavos: row.get(10)?,
+                    sueldo_diario_usado_centavos: row.get(11)?,
+                    esquema_pago_usado: row.get(12)?,
+                    total_percepciones_centavos: row.get(13)?,
+                    total_deducciones_centavos: row.get(14)?,
+                    neto_centavos: row.get(15)?,
+                    pago_tarjeta_centavos: row.get(16)?,
+                    pago_efectivo_centavos: row.get(17)?,
+                    congelado: row.get::<_, i64>(18)? == 1,
+                    estado_calculo: row.get(19)?,
+                    calculado_at: row.get(20)?,
                 })
             },
         )

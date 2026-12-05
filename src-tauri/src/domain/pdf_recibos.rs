@@ -113,23 +113,28 @@ fn dibujar_recibo_media_carta(
     pdf_rect(stream, left, base_y + 18.0, width, 358.0, 0.8);
 
     // Encabezado
+    let titulo_recibo = if item.recibo.tipo_recibo == "HORAS_EXTRA" {
+        "VALE HORAS EXTRA (MEDIA CARTA)"
+    } else {
+        "RECIBO DE NOMINA (MEDIA CARTA)"
+    };
     pdf_text(
         stream,
         "F2",
         11.0,
         left + 10.0,
         top - 16.0,
-        "RECIBO DE NOMINA (MEDIA CARTA)",
+        titulo_recibo,
     );
     pdf_text(
         stream,
         "F1",
         8.5,
-        left + 350.0,
+        left + 320.0,
         top - 16.0,
         &format!(
-            "Periodo: {} ({} al {})",
-            periodo.codigo, periodo.fecha_inicio, periodo.fecha_fin
+            "Patron: {} | Periodo: {} ({} al {})",
+            item.recibo.patron_usado, periodo.codigo, periodo.fecha_inicio, periodo.fecha_fin
         ),
     );
     pdf_line(stream, left, top - 24.0, right, top - 24.0, 0.5);

@@ -25,10 +25,15 @@ export const api = {
   actualizarSucursal: (input: ActualizarSucursalInput) =>
     invoke<Sucursal>("actualizar_sucursal", { input }),
 
-  listarEmpleados: (sucursalId: number | null, soloActivos: boolean | null) =>
+  listarEmpleados: (
+    sucursalId: number | null,
+    soloActivos: boolean | null,
+    patron?: string | null
+  ) =>
     invoke<EmpleadoResumen[]>("listar_empleados", {
       sucursalId,
       soloActivos,
+      patron: patron ?? null,
     }),
   obtenerEmpleadoDetalle: (empleadoId: number) =>
     invoke<EmpleadoDetalle>("obtener_empleado_detalle", { empleadoId }),

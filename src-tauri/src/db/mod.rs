@@ -227,8 +227,8 @@ mod tests {
         assert_eq!(snap.journal_mode.to_lowercase(), "wal");
         assert!(snap.foreign_keys_enabled);
         assert!(snap.integrity_ok);
-        assert_eq!(snap.schema_version, 1);
-        assert_eq!(snap.applied_migrations, 1);
+        assert_eq!(snap.schema_version, 2);
+        assert_eq!(snap.applied_migrations, 2);
         assert_eq!(snap.total_backups, 1);
         assert!(Path::new(snap.last_backup_path.as_ref().unwrap()).exists());
 
@@ -236,8 +236,8 @@ mod tests {
         manager
             .with_conn(|conn| {
                 let (ver, count) = migrations::run_migrations(conn)?;
-                assert_eq!(ver, 1);
-                assert_eq!(count, 1);
+                assert_eq!(ver, 2);
+                assert_eq!(count, 2);
                 Ok(())
             })
             .unwrap();

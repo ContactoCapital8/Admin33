@@ -28,7 +28,12 @@ import { useToast } from "./ui/ToastContext";
 
 function findingBadgeTone(tipo: HallazgoConciliacion["tipo_hallazgo"]): "red" | "amber" | "indigo" {
   if (tipo === "PAGO_DOBLE" || tipo === "CAMBIO_SUELDO_NO_AUTORIZADO") return "red";
-  if (tipo === "DIFERENCIA_NETO" || tipo === "OMISION_PRESTAMO") return "amber";
+  if (
+    tipo === "DIFERENCIA_NETO" ||
+    tipo === "OMISION_PRESTAMO" ||
+    tipo === "DISCREPANCIA_CALCULO_HORAS"
+  )
+    return "amber";
   return "indigo";
 }
 

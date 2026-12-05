@@ -20,7 +20,7 @@ pub struct ExcelExportadoInfo {
 }
 
 /// Convierte centavos enteros a número decimal de Excel (solo en la capa final de serialización a celda).
-fn centavos_a_excel_num(centavos: i64) -> AppResult<f64> {
+pub(crate) fn centavos_a_excel_num(centavos: i64) -> AppResult<f64> {
     Decimal::new(centavos, 2)
         .to_string()
         .parse::<f64>()
@@ -76,6 +76,8 @@ pub fn exportar_nomina_xlsx_periodo(
         "Tarjeta",
         "Efectivo",
         "Estado",
+        "Patrón",
+        "Tipo Recibo",
     ];
     for (col, h) in headers1.iter().enumerate() {
         ws1.write_string_with_format(2, col as u16, *h, &fmt_header)
@@ -147,6 +149,10 @@ pub fn exportar_nomina_xlsx_periodo(
             if r.congelado { "CONGELADO" } else { &r.estado_calculo },
         )
         .map_err(|e| AppError::Validacion(e.to_string()))?;
+        ws1.write_string(row_idx, 11, &r.patron_usado)
+            .map_err(|e| AppError::Validacion(e.to_string()))?;
+        ws1.write_string(row_idx, 12, &r.tipo_recibo)
+            .map_err(|e| AppError::Validacion(e.to_string()))?;
     }
 
     let last_data_row = first_data_row + resumen.recibos.len() as u32 - 1;

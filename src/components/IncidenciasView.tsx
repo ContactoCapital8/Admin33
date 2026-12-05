@@ -15,6 +15,7 @@ import {
   type IncidenciaDetalle,
   type PegadoPreview,
   type Periodo,
+  type ReciboDestino,
   type TipoIncidencia,
   type TipoPeriodo,
 } from "../types/etapa2";
@@ -45,22 +46,64 @@ interface Props {
 }
 
 const TIPOS_INCIDENCIA: { value: TipoIncidencia; label: string }[] = [
-  { value: "FALTA", label: "Falta" },
-  { value: "RETARDO", label: "Retardo" },
-  { value: "HORA_EXTRA", label: "Hora Extra" },
-  { value: "BONO", label: "Bono ($)" },
-  { value: "DESCUENTO", label: "Descuento ($)" },
-  { value: "PERMISO_CON_GOCE", label: "Permiso con goce" },
-  { value: "PERMISO_SIN_GOCE", label: "Permiso sin goce" },
-  { value: "INCAPACIDAD", label: "Incapacidad" },
+  { value: "HORAS_TRABAJADAS", label: "Horas trabajadas (POR HORA)" },
+  { value: "HORA_EXTRA_SEPARADA", label: "Horas extra (Vale separado)" },
+  { value: "PRIMA_DOMINICAL", label: "Prima dominical (P. Dom)" },
+  { value: "APOYO", label: "Apoyo ($)" },
+  { value: "DESAYUNO", label: "Desayuno ($)" },
   { value: "VACACIONES", label: "Vacaciones" },
+  { value: "BONO", label: "Bono ($)" },
+  { value: "HORA_EXTRA", label: "Hora Extra (en nómina)" },
+  { value: "FALTA", label: "Falta (-)" },
+  { value: "RETARDO", label: "Retardo (-)" },
+  { value: "INFONAVIT", label: "INFONAVIT (-$)" },
+  { value: "FONACOT", label: "FONACOT (-$)" },
+  { value: "TICKETS", label: "Tickets crédito (-$)" },
+  { value: "FALTANTES", label: "Faltantes de caja (-$)" },
+  { value: "DESCUENTO", label: "Otro descuento (-$)" },
+  { value: "PERMISO_CON_GOCE", label: "Permiso con goce" },
+  { value: "PERMISO_SIN_GOCE", label: "Permiso sin goce (-)" },
+  { value: "INCAPACIDAD", label: "Incapacidad" },
 ];
 
+function esTipoSoloMonto(tipo: string): boolean {
+  return [
+    "BONO",
+    "DESCUENTO",
+    "PRIMA_DOMINICAL",
+    "APOYO",
+    "DESAYUNO",
+    "FONACOT",
+    "INFONAVIT",
+    "TICKETS",
+    "FALTANTES",
+  ].includes(tipo);
+}
+
 function incidenciaTone(tipo: string): "red" | "amber" | "indigo" | "emerald" | "neutral" {
-  if (tipo === "FALTA" || tipo === "DESCUENTO") return "red";
+  if (
+    tipo === "FALTA" ||
+    tipo === "DESCUENTO" ||
+    tipo === "TICKETS" ||
+    tipo === "FALTANTES" ||
+    tipo === "INFONAVIT" ||
+    tipo === "FONACOT"
+  ) {
+    return "red";
+  }
   if (tipo === "RETARDO" || tipo === "PERMISO_SIN_GOCE" || tipo === "INCAPACIDAD") return "amber";
-  if (tipo === "BONO") return "emerald";
-  if (tipo === "HORA_EXTRA" || tipo === "VACACIONES") return "indigo";
+  if (
+    tipo === "BONO" ||
+    tipo === "PRIMA_DOMINICAL" ||
+    tipo === "APOYO" ||
+    tipo === "DESAYUNO" ||
+    tipo === "HORAS_TRABAJADAS"
+  ) {
+    return "emerald";
+  }
+  if (tipo === "HORA_EXTRA" || tipo === "HORA_EXTRA_SEPARADA" || tipo === "VACACIONES") {
+    return "indigo";
+  }
   return "neutral";
 }
 
@@ -77,6 +120,7 @@ export function IncidenciasView({ sucursales }: Props) {
 
   const [empleadoId, setEmpleadoId] = useState<number>(0);
   const [tipo, setTipo] = useState<TipoIncidencia>("FALTA");
+  const [reciboDestino, setReciboDestino] = useState<ReciboDestino>("ORDINARIO");
   const [fecha, setFecha] = useState(hoyIso());
   const [cantidadStr, setCantidadStr] = useState("1");
   const [montoStr, setMontoStr] = useState("");
@@ -163,9 +207,23 @@ export function IncidenciasView({ sucursales }: Props) {
     for (const i of incidencias) {
       if (i.tipo === "FALTA" || i.tipo === "PERMISO_SIN_GOCE") faltas += i.cantidad_centesimas;
       else if (i.tipo === "RETARDO") retardos += 1;
-      else if (i.tipo === "HORA_EXTRA") horasExtra += i.cantidad_centesimas;
-      else if (i.tipo === "BONO") bonosCentavos += i.monto_centavos;
-      else if (i.tipo === "DESCUENTO") descCentavos += i.monto_centavos;
+      else if (i.tipo === "HORA_EXTRA" || i.tipo === "HORA_EXTRA_SEPARADA")
+        horasExtra += i.cantidad_centesimas;
+      else if (
+        i.tipo === "BONO" ||
+        i.tipo === "PRIMA_DOMINICAL" ||
+        i.tipo === "APOYO" ||
+        i.tipo === "DESAYUNO"
+      )
+        bonosCentavos += i.monto_centavos;
+      else if (
+        i.tipo === "DESCUENTO" ||
+        i.tipo === "TICKETS" ||
+        i.tipo === "FALTANTES" ||
+        i.tipo === "INFONAVIT" ||
+        i.tipo === "FONACOT"
+      )
+        descCentavos += i.monto_centavos;
     }
     return { faltas, retardos, horasExtra, bonosCentavos, descCentavos };
   }, [incidencias]);
@@ -205,10 +263,10 @@ export function IncidenciasView({ sucursales }: Props) {
     e.preventDefault();
     if (periodoId === null) return;
 
-    const cantidadCentesimas =
-      tipo === "BONO" || tipo === "DESCUENTO"
-        ? 0
-        : (parsePesosACentavos(cantidadStr || "0") ?? -1);
+    const soloMonto = esTipoSoloMonto(tipo);
+    const cantidadCentesimas = soloMonto
+      ? 0
+      : (parsePesosACentavos(cantidadStr || "0") ?? -1);
     if (cantidadCentesimas < 0) {
       notifyError("Cantidad inválida (usa enteros o hasta 2 decimales, ej. 1.5).");
       return;
@@ -226,6 +284,7 @@ export function IncidenciasView({ sucursales }: Props) {
         empleado_id: empleadoId,
         periodo_id: periodoId,
         tipo,
+        recibo_destino: tipo === "HORA_EXTRA_SEPARADA" ? "HORAS_EXTRA" : reciboDestino,
         fecha,
         cantidad_centesimas: cantidadCentesimas,
         monto_centavos: montoCentavos,
@@ -234,6 +293,7 @@ export function IncidenciasView({ sucursales }: Props) {
       setDescripcion("");
       setMontoStr("");
       setCantidadStr("1");
+      setReciboDestino("ORDINARIO");
       notifySuccess("Incidencia registrada.");
       await cargarIncidencias();
       empleadoInputRef.current?.focus();
@@ -403,7 +463,12 @@ export function IncidenciasView({ sucursales }: Props) {
               </label>
               <select
                 value={tipo}
-                onChange={(e) => setTipo(e.target.value as TipoIncidencia)}
+                onChange={(e) => {
+                  const nuevo = e.target.value as TipoIncidencia;
+                  setTipo(nuevo);
+                  if (nuevo === "HORA_EXTRA_SEPARADA") setReciboDestino("HORAS_EXTRA");
+                  else setReciboDestino("ORDINARIO");
+                }}
                 className={`${selectClass()} w-full`}
               >
                 {TIPOS_INCIDENCIA.map((t) => (
@@ -431,16 +496,16 @@ export function IncidenciasView({ sucursales }: Props) {
               />
             </div>
 
-            {tipo !== "BONO" && tipo !== "DESCUENTO" ? (
+            {!esTipoSoloMonto(tipo) ? (
               <div>
                 <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
-                  Cantidad (días/hrs)
+                  Cantidad ({tipo === "HORAS_TRABAJADAS" || tipo.startsWith("HORA_EXTRA") ? "hrs" : "días/hrs"})
                 </label>
                 <input
                   type="text"
                   value={cantidadStr}
                   onChange={(e) => setCantidadStr(e.target.value)}
-                  placeholder="1 o 1.5"
+                  placeholder={tipo === "HORAS_TRABAJADAS" ? "48" : "1 o 1.5"}
                   className={inputClass("w-full font-mono tabular-nums")}
                 />
               </div>
@@ -464,9 +529,9 @@ export function IncidenciasView({ sucursales }: Props) {
 
             <div>
               <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
-                {tipo === "BONO" || tipo === "DESCUENTO" ? "Descripción" : "Monto Fijo ($) opc."}
+                {esTipoSoloMonto(tipo) ? "Descripción" : "Monto Fijo ($) opc."}
               </label>
-              {tipo === "BONO" || tipo === "DESCUENTO" ? (
+              {esTipoSoloMonto(tipo) ? (
                 <input
                   type="text"
                   value={descripcion}
@@ -495,15 +560,27 @@ export function IncidenciasView({ sucursales }: Props) {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {tipo !== "BONO" && tipo !== "DESCUENTO" && (
+            {!esTipoSoloMonto(tipo) && (
               <input
                 type="text"
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 placeholder="Descripción o nota opcional..."
-                className={`flex-1 min-w-[240px] ${inputClass()}`}
+                className={`flex-1 min-w-[220px] ${inputClass()}`}
               />
             )}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-[#52635B] dark:text-[#A1A1AA]">Destino recibo:</span>
+              <select
+                value={tipo === "HORA_EXTRA_SEPARADA" ? "HORAS_EXTRA" : reciboDestino}
+                disabled={tipo === "HORA_EXTRA_SEPARADA"}
+                onChange={(e) => setReciboDestino(e.target.value as ReciboDestino)}
+                className={selectClass("text-xs")}
+              >
+                <option value="ORDINARIO">Nómina Ordinaria</option>
+                <option value="HORAS_EXTRA">Vale Horas Extra Separado</option>
+              </select>
+            </div>
             <button
               type="submit"
               disabled={saving || empleados.length === 0}
@@ -714,7 +791,12 @@ export function IncidenciasView({ sucursales }: Props) {
                         {inc.sucursal_nombre}
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <StatusBadge tone={incidenciaTone(inc.tipo)}>{inc.tipo}</StatusBadge>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <StatusBadge tone={incidenciaTone(inc.tipo)}>{inc.tipo}</StatusBadge>
+                          {inc.recibo_destino === "HORAS_EXTRA" && (
+                            <StatusBadge tone="indigo">VALE H. EXTRA</StatusBadge>
+                          )}
+                        </div>
                       </td>
                       <td className="px-3.5 py-2.5 text-right text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
                         {formatCentesimas(inc.cantidad_centesimas)}

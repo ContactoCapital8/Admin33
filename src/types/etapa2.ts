@@ -1,14 +1,25 @@
 export type TipoPeriodo = "SEMANAL" | "QUINCENAL" | "MENSUAL" | "ESPECIAL";
 export type EstadoPeriodo = "BORRADOR" | "CERRADO";
 
+export type ReciboDestino = "ORDINARIO" | "HORAS_EXTRA";
+
 export type TipoIncidencia =
   | "FALTA"
   | "RETARDO"
   | "PERMISO_CON_GOCE"
   | "PERMISO_SIN_GOCE"
   | "HORA_EXTRA"
+  | "HORA_EXTRA_SEPARADA"
+  | "HORAS_TRABAJADAS"
   | "BONO"
+  | "PRIMA_DOMINICAL"
+  | "APOYO"
+  | "DESAYUNO"
   | "DESCUENTO"
+  | "FONACOT"
+  | "INFONAVIT"
+  | "TICKETS"
+  | "FALTANTES"
   | "INCAPACIDAD"
   | "VACACIONES";
 
@@ -53,11 +64,12 @@ export interface IncidenciaDetalle {
   sucursal_nombre: string;
   periodo_id: number;
   tipo: TipoIncidencia;
+  recibo_destino: ReciboDestino;
   fecha: string;
   cantidad_centesimas: number;
   monto_centavos: number;
   descripcion: string;
-  origen: "MANUAL" | "EXCEL_PEGADO";
+  origen: "MANUAL" | "EXCEL_PEGADO" | "PLANTILLA_CONTADORA";
   created_at: string;
 }
 
@@ -65,6 +77,7 @@ export interface CrearIncidenciaInput {
   empleado_id: number;
   periodo_id: number;
   tipo: string;
+  recibo_destino?: ReciboDestino;
   fecha: string;
   cantidad_centesimas: number;
   monto_centavos: number;
@@ -77,6 +90,7 @@ export interface FilaPegadaPreview {
   empleado_id: number | null;
   nombre_empleado: string | null;
   tipo: string;
+  recibo_destino: ReciboDestino;
   fecha: string;
   cantidad_centesimas: number;
   monto_centavos: number;

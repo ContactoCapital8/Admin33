@@ -26,7 +26,7 @@ import type {
   PdfGeneradoInfo,
   ResumenEfectivoPeriodo,
 } from "../types/etapa4";
-import { formatCentavos, parsePesosACentavos, type Sucursal } from "../types/nucleo";
+import { formatCentavos, parsePesosACentavos, type PatronEmpleado, type Sucursal } from "../types/nucleo";
 import { ResumenEfectivoPanel } from "./ResumenEfectivoPanel";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { SlideDrawer } from "./ui/SlideDrawer";
@@ -49,7 +49,7 @@ interface Props {
 function schemeBadgeTone(esquema: string): "amber" | "emerald" | "indigo" | "neutral" {
   if (esquema === "EFECTIVO") return "amber";
   if (esquema === "TARJETA") return "emerald";
-  if (esquema === "MIXTO") return "indigo";
+  if (esquema === "MIXTO" || esquema === "MIXTO_VARIABLE") return "indigo";
   return "neutral";
 }
 
@@ -58,6 +58,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
   const [periodoId, setPeriodoId] = useState<number | null>(null);
   const [recibos, setRecibos] = useState<ReciboNomina[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
+  const [filtroPatron, setFiltroPatron] = useState<"TODOS" | PatronEmpleado>("TODOS");
   const [filtroEsquema, setFiltroEsquema] = useState<string>("TODOS");
   const [busqueda, setBusqueda] = useState("");
   const [subTab, setSubTab] = useState<"REVISION" | "LOTES" | "EFECTIVO">("REVISION");
@@ -182,6 +183,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
     const q = busqueda.trim().toLowerCase();
     return recibos.filter((r) => {
       if (filtroSucursal !== "TODAS" && r.sucursal_id !== filtroSucursal) return false;
+      if (filtroPatron !== "TODOS" && r.patron_usado !== filtroPatron) return false;
       if (filtroEsquema !== "TODOS" && r.esquema_pago_usado !== filtroEsquema) return false;
       if (
         q &&
@@ -192,7 +194,7 @@ export function RecibosImpresionView({ sucursales }: Props) {
       }
       return true;
     });
-  }, [recibos, filtroSucursal, filtroEsquema, busqueda]);
+  }, [recibos, filtroSucursal, filtroPatron, filtroEsquema, busqueda]);
 
   const revisadosCount = useMemo(
     () => filtrados.filter((r) => r.congelado || r.estado_calculo === "REVISADO").length,
@@ -515,14 +517,25 @@ export function RecibosImpresionView({ sucursales }: Props) {
             </select>
 
             <select
+              value={filtroPatron}
+              onChange={(e) => setFiltroPatron(e.target.value as "TODOS" | PatronEmpleado)}
+              className={selectClass("text-xs font-medium")}
+            >
+              <option value="TODOS">Todos los patrones</option>
+              <option value="CESAR">CESAR</option>
+              <option value="ROCIO">ROCIO</option>
+            </select>
+
+            <select
               value={filtroEsquema}
               onChange={(e) => setFiltroEsquema(e.target.value)}
               className={selectClass("text-xs")}
             >
               <option value="TODOS">Todos los pagos</option>
               <option value="EFECTIVO">EFECTIVO</option>
+              <option value="MIXTO_VARIABLE">MIXTO VARIABLE</option>
               <option value="TARJETA">TARJETA</option>
-              <option value="MIXTO">MIXTO</option>
+              <option value="MIXTO">MIXTO (Fijo)</option>
             </select>
 
             <div className="relative">
@@ -710,11 +723,18 @@ export function RecibosImpresionView({ sucursales }: Props) {
                               </span>
                               {r.nombre_completo}
                             </div>
-                            <div className="flex items-center gap-2 text-[11px] text-[#52635B] dark:text-[#A1A1AA] truncate">
-                              <span className="truncate">{r.sucursal_nombre}</span>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#52635B] dark:text-[#A1A1AA] truncate">
+                              <span className="truncate">
+                                {r.patron_usado} · {r.sucursal_nombre}
+                              </span>
                               <StatusBadge tone={schemeBadgeTone(r.esquema_pago_usado)}>
-                                {r.esquema_pago_usado}
+                                {r.esquema_pago_usado === "MIXTO_VARIABLE"
+                                  ? "MIXTO VAR"
+                                  : r.esquema_pago_usado}
                               </StatusBadge>
+                              {r.tipo_recibo === "HORAS_EXTRA" && (
+                                <StatusBadge tone="indigo">VALE H. EXTRA</StatusBadge>
+                              )}
                             </div>
                           </div>
 
@@ -764,8 +784,16 @@ export function RecibosImpresionView({ sucursales }: Props) {
                           <StatusBadge
                             tone={schemeBadgeTone(reciboDetalle.recibo.esquema_pago_usado)}
                           >
-                            {reciboDetalle.recibo.esquema_pago_usado}
+                            {reciboDetalle.recibo.esquema_pago_usado === "MIXTO_VARIABLE"
+                              ? "MIXTO VARIABLE"
+                              : reciboDetalle.recibo.esquema_pago_usado}
                           </StatusBadge>
+                          <StatusBadge tone="neutral">
+                            {reciboDetalle.recibo.patron_usado}
+                          </StatusBadge>
+                          {reciboDetalle.recibo.tipo_recibo === "HORAS_EXTRA" && (
+                            <StatusBadge tone="indigo">VALE HORAS EXTRA</StatusBadge>
+                          )}
                           {reciboDetalle.recibo.congelado && (
                             <StatusBadge tone="amber">
                               <span className="inline-flex items-center gap-1">

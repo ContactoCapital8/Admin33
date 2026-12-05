@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CreditCard,
   Eye,
+  FileSpreadsheet,
   Lock,
   Receipt,
   Search,
@@ -18,7 +19,8 @@ import { apiEtapa2 } from "../api/etapa2";
 import { apiEtapa3 } from "../api/etapa3";
 import type { Periodo } from "../types/etapa2";
 import type { ReciboConPartidas, ResumenNominaPeriodo } from "../types/etapa3";
-import { formatCentavos, type Sucursal } from "../types/nucleo";
+import { formatCentavos, type PatronEmpleado, type Sucursal } from "../types/nucleo";
+import { PlantillaContadoraPanel } from "./PlantillaContadoraPanel";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { SlideDrawer } from "./ui/SlideDrawer";
 import {
@@ -39,7 +41,7 @@ interface Props {
 function schemeBadgeTone(esquema: string): "amber" | "emerald" | "indigo" | "neutral" {
   if (esquema === "EFECTIVO") return "amber";
   if (esquema === "TARJETA") return "emerald";
-  if (esquema === "MIXTO") return "indigo";
+  if (esquema === "MIXTO" || esquema === "MIXTO_VARIABLE") return "indigo";
   return "neutral";
 }
 
@@ -48,8 +50,9 @@ export function PrenominaView({ sucursales }: Props) {
   const [periodoId, setPeriodoId] = useState<number | null>(null);
   const [resumen, setResumen] = useState<ResumenNominaPeriodo | null>(null);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
+  const [filtroPatron, setFiltroPatron] = useState<"TODOS" | PatronEmpleado>("TODOS");
   const [busqueda, setBusqueda] = useState("");
-  const [subTab, setSubTab] = useState<"RECIBOS" | "ALERTAS">("RECIBOS");
+  const [subTab, setSubTab] = useState<"RECIBOS" | "ALERTAS" | "PLANTILLA">("RECIBOS");
   const [reciboDetalle, setReciboDetalle] = useState<ReciboConPartidas | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -110,6 +113,7 @@ export function PrenominaView({ sucursales }: Props) {
     const q = busqueda.trim().toLowerCase();
     return resumen.recibos.filter((r) => {
       if (filtroSucursal !== "TODAS" && r.sucursal_id !== filtroSucursal) return false;
+      if (filtroPatron !== "TODOS" && r.patron_usado !== filtroPatron) return false;
       if (
         q &&
         !r.nombre_completo.toLowerCase().includes(q) &&
@@ -119,7 +123,7 @@ export function PrenominaView({ sucursales }: Props) {
       }
       return true;
     });
-  }, [resumen, filtroSucursal, busqueda]);
+  }, [resumen, filtroSucursal, filtroPatron, busqueda]);
 
   const handleCalcular = async () => {
     if (periodoId === null) return;
@@ -212,6 +216,16 @@ export function PrenominaView({ sucursales }: Props) {
                 {s.codigo} — {s.nombre}
               </option>
             ))}
+          </select>
+
+          <select
+            value={filtroPatron}
+            onChange={(e) => setFiltroPatron(e.target.value as "TODOS" | PatronEmpleado)}
+            className={selectClass("text-xs font-medium")}
+          >
+            <option value="TODOS">Todos los patrones</option>
+            <option value="CESAR">CESAR</option>
+            <option value="ROCIO">ROCIO</option>
           </select>
 
           <div className="relative">
@@ -360,9 +374,31 @@ export function PrenominaView({ sucursales }: Props) {
                 </span>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => setSubTab("PLANTILLA")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                subTab === "PLANTILLA"
+                  ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs dark:bg-none dark:bg-indigo-500 dark:shadow-none"
+                  : "text-[#52635B] hover:text-[#0F1F18] hover:bg-white/70 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] dark:hover:bg-[#18181B]"
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Plantilla Contadora y Tarjeta
+            </button>
           </div>
 
-          {subTab === "RECIBOS" ? (
+          {subTab === "PLANTILLA" && periodoActual ? (
+            <PlantillaContadoraPanel
+              periodoId={periodoActual.id}
+              periodoCodigo={periodoActual.codigo}
+              esCerrado={esCerrado}
+              onImportadoYRecalcular={async () => {
+                await handleCalcular();
+                setSubTab("RECIBOS");
+              }}
+            />
+          ) : subTab === "RECIBOS" ? (
             <div className={cardClass("overflow-hidden")}>
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto">
                 {recibosFiltrados.length === 0 ? (
@@ -398,13 +434,17 @@ export function PrenominaView({ sucursales }: Props) {
                             }`}
                           >
                             <td className="px-4 py-2.5">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-mono text-emerald-700 dark:text-indigo-400 tabular-nums">
                                   {r.numero_empleado}
                                 </span>
                                 <span className="font-medium text-[#0F1F18] dark:text-[#FAFAFA]">
                                   {r.nombre_completo}
                                 </span>
+                                <StatusBadge tone="neutral">{r.patron_usado}</StatusBadge>
+                                {r.tipo_recibo === "HORAS_EXTRA" && (
+                                  <StatusBadge tone="indigo">VALE H. EXTRA</StatusBadge>
+                                )}
                                 {r.estado_calculo === "CON_ALERTAS" && (
                                   <StatusBadge tone="amber">ALERTA</StatusBadge>
                                 )}
@@ -415,7 +455,9 @@ export function PrenominaView({ sucursales }: Props) {
                             </td>
                             <td className="px-4 py-2.5">
                               <StatusBadge tone={schemeBadgeTone(r.esquema_pago_usado)}>
-                                {r.esquema_pago_usado}
+                                {r.esquema_pago_usado === "MIXTO_VARIABLE"
+                                  ? "MIXTO VAR"
+                                  : r.esquema_pago_usado}
                               </StatusBadge>
                             </td>
                             <td className="px-4 py-2.5 text-right text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">

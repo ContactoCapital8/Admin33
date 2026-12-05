@@ -46,9 +46,17 @@ pub fn generar_ticket_escpos(item: &ReciboParaImprimir, periodo: &Periodo) -> Ve
 
     // Encabezado centrado y en negrita
     buf.extend_from_slice(&[0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01]);
-    buf.extend_from_slice(&to_cp1252("RECIBO DE NOMINA\n"));
+    let titulo = if item.recibo.tipo_recibo == "HORAS_EXTRA" {
+        "VALE DE HORAS EXTRA\n"
+    } else {
+        "RECIBO DE NOMINA\n"
+    };
+    buf.extend_from_slice(&to_cp1252(titulo));
     buf.extend_from_slice(&[0x1B, 0x45, 0x00]);
-    buf.extend_from_slice(&to_cp1252(&format!("{}\n", item.recibo.sucursal_nombre)));
+    buf.extend_from_slice(&to_cp1252(&format!(
+        "Patron: {} | {}\n",
+        item.recibo.patron_usado, item.recibo.sucursal_nombre
+    )));
     buf.extend_from_slice(&to_cp1252(&format!(
         "Periodo: {} ({} al {})\n",
         periodo.codigo, periodo.fecha_inicio, periodo.fecha_fin

@@ -169,13 +169,25 @@ fn construir_desglose_desde_contadores(contadores: &[i64; 15]) -> Vec<Denominaci
 
 /// Recalcula los totales y dispersión de un recibo en `BORRADOR` a partir de sus partidas en SQLite.
 fn recalcular_totales_recibo_en_tx(tx: &Connection, recibo_id: i64) -> AppResult<()> {
-    let (esquema, tarjeta_fija, congelado): (String, i64, i64) = tx.query_row(
-        "SELECT r.esquema_pago_usado, e.monto_tarjeta_fijo_centavos, r.congelado
+    let (esquema, tarjeta_fija, tarjeta_variable, tipo_recibo, congelado): (
+        String,
+        i64,
+        i64,
+        String,
+        i64,
+    ) = tx.query_row(
+        "SELECT r.esquema_pago_usado, e.monto_tarjeta_fijo_centavos,
+                COALESCE((
+                    SELECT d.tarjeta_centavos
+                    FROM dispersion_tarjeta_periodo d
+                    WHERE d.periodo_id = r.periodo_id AND d.empleado_id = r.empleado_id
+                ), 0),
+                r.tipo_recibo, r.congelado
          FROM recibos r
          JOIN empleados e ON e.id = r.empleado_id
          WHERE r.id = ?1",
         params![recibo_id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
     )?;
 
     if congelado == 1 {
@@ -200,7 +212,16 @@ fn recalcular_totales_recibo_en_tx(tx: &Connection, recibo_id: i64) -> AppResult
     )?;
 
     let neto = total_percepciones - total_deducciones;
-    let (pago_tarjeta, pago_efectivo) = separar_esquema_pago(neto, &esquema, tarjeta_fija)?;
+    let (pago_tarjeta, pago_efectivo) = if tipo_recibo == "HORAS_EXTRA" {
+        (0, neto.max(0))
+    } else {
+        let tarjeta_ref = if esquema == "MIXTO_VARIABLE" {
+            tarjeta_variable
+        } else {
+            tarjeta_fija
+        };
+        separar_esquema_pago(neto, &esquema, tarjeta_ref)?
+    };
 
     tx.execute(
         "UPDATE recibos
@@ -405,7 +426,7 @@ pub fn obtener_resumen_efectivo_sucursales(
     let _ = obtener_periodo(conn, periodo_id)?;
 
     let mut stmt = conn.prepare(
-        "SELECT r.sucursal_id, s.nombre, r.pago_efectivo_centavos, r.pago_tarjeta_centavos
+        "SELECT r.sucursal_id, s.nombre, r.empleado_id, r.pago_efectivo_centavos, r.pago_tarjeta_centavos
          FROM recibos r
          JOIN sucursales s ON s.id = r.sucursal_id
          WHERE r.periodo_id = ?1
@@ -414,7 +435,7 @@ pub fn obtener_resumen_efectivo_sucursales(
 
     struct AcumSucursal {
         nombre: String,
-        empleados: usize,
+        empleados_vistos: std::collections::HashSet<i64>,
         sobres: usize,
         efectivo: i64,
         tarjeta: i64,
@@ -423,7 +444,7 @@ pub fn obtener_resumen_efectivo_sucursales(
 
     let mut mapa: BTreeMap<i64, AcumSucursal> = BTreeMap::new();
     let mut global_piezas = [0i64; 15];
-    let mut total_empleados = 0usize;
+    let mut empleados_globales: std::collections::HashSet<i64> = std::collections::HashSet::new();
     let mut total_sobres = 0usize;
     let mut total_efectivo = 0i64;
     let mut total_tarjeta = 0i64;
@@ -434,24 +455,25 @@ pub fn obtener_resumen_efectivo_sucursales(
             r.get::<_, String>(1)?,
             r.get::<_, i64>(2)?,
             r.get::<_, i64>(3)?,
+            r.get::<_, i64>(4)?,
         ))
     })?;
 
     for row in rows {
-        let (suc_id, suc_nombre, efectivo, tarjeta) = row?;
+        let (suc_id, suc_nombre, emp_id, efectivo, tarjeta) = row?;
         let entry = mapa.entry(suc_id).or_insert_with(|| AcumSucursal {
             nombre: suc_nombre,
-            empleados: 0,
+            empleados_vistos: std::collections::HashSet::new(),
             sobres: 0,
             efectivo: 0,
             tarjeta: 0,
             piezas: [0i64; 15],
         });
-        entry.empleados += 1;
+        entry.empleados_vistos.insert(emp_id);
         entry.efectivo += efectivo;
         entry.tarjeta += tarjeta;
 
-        total_empleados += 1;
+        empleados_globales.insert(emp_id);
         total_efectivo += efectivo;
         total_tarjeta += tarjeta;
 
@@ -469,7 +491,7 @@ pub fn obtener_resumen_efectivo_sucursales(
         .map(|(sucursal_id, a)| ResumenEfectivoSucursal {
             sucursal_id,
             sucursal_nombre: a.nombre,
-            cantidad_empleados: a.empleados,
+            cantidad_empleados: a.empleados_vistos.len(),
             cantidad_sobres: a.sobres,
             total_efectivo_centavos: a.efectivo,
             total_tarjeta_centavos: a.tarjeta,
@@ -480,7 +502,7 @@ pub fn obtener_resumen_efectivo_sucursales(
 
     Ok(ResumenEfectivoPeriodo {
         periodo_id,
-        total_empleados,
+        total_empleados: empleados_globales.len(),
         total_sobres,
         total_efectivo_centavos: total_efectivo,
         total_tarjeta_centavos: total_tarjeta,
@@ -513,7 +535,9 @@ fn cargar_recibos_para_imprimir(
         sql.push_str(" AND r.esquema_pago_usado = ?");
         params_vec.push(rusqlite::types::Value::Text(esq.to_uppercase()));
     }
-    sql.push_str(" ORDER BY s.nombre ASC, e.nombre_completo ASC");
+    sql.push_str(
+        " ORDER BY r.patron_usado ASC, s.nombre ASC, e.nombre_completo ASC, (r.tipo_recibo = 'ORDINARIO') DESC",
+    );
 
     let mut stmt = conn.prepare(&sql)?;
     let ids: Vec<(i64, String)> = stmt

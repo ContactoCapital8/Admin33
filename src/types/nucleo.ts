@@ -1,4 +1,6 @@
-export type EsquemaPago = "EFECTIVO" | "TARJETA" | "MIXTO";
+export type PatronEmpleado = "CESAR" | "ROCIO";
+export type ModalidadSueldo = "FIJO_PERIODO" | "POR_HORA";
+export type EsquemaPago = "EFECTIVO" | "TARJETA" | "MIXTO" | "MIXTO_VARIABLE";
 export type EstadoEmpleado = "ACTIVO" | "BAJA";
 export type NaturalezaConcepto = "PERCEPCION" | "DEDUCCION";
 
@@ -74,6 +76,7 @@ export interface EmpleadoResumen {
   nss: string | null;
   sucursal_id: number;
   sucursal_nombre: string;
+  patron: PatronEmpleado;
   puesto: string;
   fecha_ingreso: string;
   fecha_baja: string | null;
@@ -81,6 +84,8 @@ export interface EmpleadoResumen {
   estado: EstadoEmpleado;
   esquema_pago: EsquemaPago;
   monto_tarjeta_fijo_centavos: number;
+  modalidad_sueldo: ModalidadSueldo;
+  tarifa_hora_centavos: number;
   banco: string;
   clabe_o_cuenta: string;
   notas: string;
@@ -104,10 +109,13 @@ export interface CrearEmpleadoInput {
   rfc: string | null;
   nss: string | null;
   sucursal_id: number;
+  patron: PatronEmpleado;
   puesto: string;
   fecha_ingreso: string;
   esquema_pago: EsquemaPago;
   monto_tarjeta_fijo_centavos: number;
+  modalidad_sueldo: ModalidadSueldo;
+  tarifa_hora_centavos: number;
   banco: string;
   clabe_o_cuenta: string;
   notas: string;
@@ -124,9 +132,12 @@ export interface ActualizarEmpleadoInput {
   rfc: string | null;
   nss: string | null;
   sucursal_id: number;
+  patron: PatronEmpleado;
   puesto: string;
   esquema_pago: EsquemaPago;
   monto_tarjeta_fijo_centavos: number;
+  modalidad_sueldo: ModalidadSueldo;
+  tarifa_hora_centavos: number;
   banco: string;
   clabe_o_cuenta: string;
   notas: string;

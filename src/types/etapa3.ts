@@ -1,5 +1,5 @@
 import type { EstadoPeriodo } from "./etapa2";
-import type { EsquemaPago } from "./nucleo";
+import type { EsquemaPago, PatronEmpleado } from "./nucleo";
 
 export interface PartidaRecibo {
   id: number;
@@ -18,6 +18,8 @@ export interface ReciboNomina {
   id: number;
   periodo_id: number;
   empleado_id: number;
+  tipo_recibo: "ORDINARIO" | "HORAS_EXTRA";
+  patron_usado: PatronEmpleado;
   numero_empleado: string;
   nombre_completo: string;
   sucursal_id: number;
@@ -93,7 +95,8 @@ export interface HallazgoConciliacion {
     | "OMISION_PRESTAMO"
     | "DIFERENCIA_NETO"
     | "EMPLEADO_NO_ENCONTRADO"
-    | "FALTANTE_EN_EXCEL";
+    | "FALTANTE_EN_EXCEL"
+    | "DISCREPANCIA_CALCULO_HORAS";
   monto_sistema_centavos: number;
   monto_excel_centavos: number;
   detalle: string;

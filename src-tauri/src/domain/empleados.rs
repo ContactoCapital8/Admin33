@@ -9,6 +9,14 @@ use crate::domain::salarios::{
 };
 use crate::error::{AppError, AppResult};
 
+fn default_patron() -> String {
+    "CESAR".to_string()
+}
+
+fn default_modalidad_sueldo() -> String {
+    "FIJO_PERIODO".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EmpleadoResumen {
     pub id: i64,
@@ -19,6 +27,7 @@ pub struct EmpleadoResumen {
     pub nss: Option<String>,
     pub sucursal_id: i64,
     pub sucursal_nombre: String,
+    pub patron: String,
     pub puesto: String,
     pub fecha_ingreso: String,
     pub fecha_baja: Option<String>,
@@ -26,6 +35,8 @@ pub struct EmpleadoResumen {
     pub estado: String,
     pub esquema_pago: String,
     pub monto_tarjeta_fijo_centavos: i64,
+    pub modalidad_sueldo: String,
+    pub tarifa_hora_centavos: i64,
     pub banco: String,
     pub clabe_o_cuenta: String,
     pub notas: String,
@@ -51,10 +62,16 @@ pub struct CrearEmpleadoInput {
     pub rfc: Option<String>,
     pub nss: Option<String>,
     pub sucursal_id: i64,
+    #[serde(default = "default_patron")]
+    pub patron: String,
     pub puesto: String,
     pub fecha_ingreso: String,
     pub esquema_pago: String,
     pub monto_tarjeta_fijo_centavos: i64,
+    #[serde(default = "default_modalidad_sueldo")]
+    pub modalidad_sueldo: String,
+    #[serde(default)]
+    pub tarifa_hora_centavos: i64,
     pub banco: String,
     pub clabe_o_cuenta: String,
     pub notas: String,
@@ -72,9 +89,15 @@ pub struct ActualizarEmpleadoInput {
     pub rfc: Option<String>,
     pub nss: Option<String>,
     pub sucursal_id: i64,
+    #[serde(default = "default_patron")]
+    pub patron: String,
     pub puesto: String,
     pub esquema_pago: String,
     pub monto_tarjeta_fijo_centavos: i64,
+    #[serde(default = "default_modalidad_sueldo")]
+    pub modalidad_sueldo: String,
+    #[serde(default)]
+    pub tarifa_hora_centavos: i64,
     pub banco: String,
     pub clabe_o_cuenta: String,
     pub notas: String,
@@ -103,10 +126,47 @@ fn normalizar_opcional(raw: Option<&str>) -> Option<String> {
         .map(|s| s.to_uppercase())
 }
 
+pub fn validar_patron(patron: &str) -> AppResult<String> {
+    let p = patron.trim().to_uppercase();
+    match p.as_str() {
+        "CESAR" | "CÉSAR" => Ok("CESAR".to_string()),
+        "ROCIO" | "ROCÍO" => Ok("ROCIO".to_string()),
+        _ => Err(AppError::Validacion(format!(
+            "Patrón inválido '{p}'. Todos los empleados pertenecen obligatoriamente a CESAR o ROCIO"
+        ))),
+    }
+}
+
+fn validar_modalidad_sueldo(
+    modalidad: &str,
+    tarifa_hora_centavos: i64,
+) -> AppResult<(String, i64)> {
+    let m = modalidad.trim().to_uppercase();
+    if tarifa_hora_centavos < 0 {
+        return Err(AppError::Validacion(
+            "La tarifa por hora no puede ser negativa".into(),
+        ));
+    }
+    match m.as_str() {
+        "FIJO_PERIODO" => Ok((m, tarifa_hora_centavos)),
+        "POR_HORA" => {
+            if tarifa_hora_centavos <= 0 {
+                return Err(AppError::Validacion(
+                    "En modalidad POR_HORA la tarifa por hora debe ser mayor a cero".into(),
+                ));
+            }
+            Ok((m, tarifa_hora_centavos))
+        }
+        _ => Err(AppError::Validacion(format!(
+            "Modalidad de sueldo inválida '{m}'. Use FIJO_PERIODO o POR_HORA"
+        ))),
+    }
+}
+
 fn validar_esquema_pago(esquema: &str, monto_tarjeta_fijo_centavos: i64) -> AppResult<(String, i64)> {
     let esq = esquema.trim().to_uppercase();
     match esq.as_str() {
-        "EFECTIVO" | "TARJETA" => {
+        "EFECTIVO" | "TARJETA" | "MIXTO_VARIABLE" => {
             if monto_tarjeta_fijo_centavos != 0 {
                 return Err(AppError::Validacion(format!(
                     "En esquema {esq} el monto fijo de tarjeta debe ser 0"
@@ -123,7 +183,7 @@ fn validar_esquema_pago(esquema: &str, monto_tarjeta_fijo_centavos: i64) -> AppR
             Ok((esq, monto_tarjeta_fijo_centavos))
         }
         _ => Err(AppError::Validacion(format!(
-            "Esquema de pago inválido '{esq}'. Use EFECTIVO, TARJETA o MIXTO"
+            "Esquema de pago inválido '{esq}'. Use EFECTIVO, TARJETA, MIXTO o MIXTO_VARIABLE"
         ))),
     }
 }
@@ -155,8 +215,9 @@ fn validar_campos_basicos(
 const SELECT_EMPLEADO_RESUMEN: &str = "
     SELECT
         e.id, e.numero_empleado, e.nombre_completo, e.curp, e.rfc, e.nss,
-        e.sucursal_id, s.nombre, e.puesto, e.fecha_ingreso, e.fecha_baja,
+        e.sucursal_id, s.nombre, e.patron, e.puesto, e.fecha_ingreso, e.fecha_baja,
         e.motivo_baja, e.estado, e.esquema_pago, e.monto_tarjeta_fijo_centavos,
+        e.modalidad_sueldo, e.tarifa_hora_centavos,
         e.banco, e.clabe_o_cuenta, e.notas,
         sh.sueldo_base_centavos, sh.sueldo_diario_centavos, sh.fecha_inicio,
         COALESCE((
@@ -191,21 +252,24 @@ fn map_empleado_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EmpleadoResumen
         nss: row.get(5)?,
         sucursal_id: row.get(6)?,
         sucursal_nombre: row.get(7)?,
-        puesto: row.get(8)?,
-        fecha_ingreso: row.get(9)?,
-        fecha_baja: row.get(10)?,
-        motivo_baja: row.get(11)?,
-        estado: row.get(12)?,
-        esquema_pago: row.get(13)?,
-        monto_tarjeta_fijo_centavos: row.get(14)?,
-        banco: row.get(15)?,
-        clabe_o_cuenta: row.get(16)?,
-        notas: row.get(17)?,
-        sueldo_base_vigente_centavos: row.get(18)?,
-        sueldo_diario_vigente_centavos: row.get(19)?,
-        salario_vigente_desde: row.get(20)?,
-        prestamos_activos_saldo_centavos: row.get(21)?,
-        recurrentes_activos_count: row.get(22)?,
+        patron: row.get(8)?,
+        puesto: row.get(9)?,
+        fecha_ingreso: row.get(10)?,
+        fecha_baja: row.get(11)?,
+        motivo_baja: row.get(12)?,
+        estado: row.get(13)?,
+        esquema_pago: row.get(14)?,
+        monto_tarjeta_fijo_centavos: row.get(15)?,
+        modalidad_sueldo: row.get(16)?,
+        tarifa_hora_centavos: row.get(17)?,
+        banco: row.get(18)?,
+        clabe_o_cuenta: row.get(19)?,
+        notas: row.get(20)?,
+        sueldo_base_vigente_centavos: row.get(21)?,
+        sueldo_diario_vigente_centavos: row.get(22)?,
+        salario_vigente_desde: row.get(23)?,
+        prestamos_activos_saldo_centavos: row.get(24)?,
+        recurrentes_activos_count: row.get(25)?,
     })
 }
 
@@ -214,6 +278,16 @@ pub fn listar_empleados(
     conn: &Connection,
     sucursal_id: Option<i64>,
     solo_activos: Option<bool>,
+) -> AppResult<Vec<EmpleadoResumen>> {
+    listar_empleados_con_filtro(conn, sucursal_id, solo_activos, None)
+}
+
+/// Lista empleados con filtro opcional por sucursal, estado y patrón (`CESAR` | `ROCIO`).
+pub fn listar_empleados_con_filtro(
+    conn: &Connection,
+    sucursal_id: Option<i64>,
+    solo_activos: Option<bool>,
+    patron: Option<&str>,
 ) -> AppResult<Vec<EmpleadoResumen>> {
     let mut sql = String::from(SELECT_EMPLEADO_RESUMEN);
     sql.push_str(" WHERE 1=1");
@@ -230,6 +304,14 @@ pub fn listar_empleados(
         } else {
             "BAJA".to_string()
         }));
+    }
+    if let Some(pat_raw) = patron {
+        let pat_trim = pat_raw.trim();
+        if !pat_trim.is_empty() && pat_trim.to_uppercase() != "TODOS" {
+            let pat = validar_patron(pat_trim)?;
+            sql.push_str(" AND e.patron = ?");
+            params_vec.push(rusqlite::types::Value::Text(pat));
+        }
     }
     sql.push_str(" ORDER BY (e.estado = 'ACTIVO') DESC, e.nombre_completo ASC");
 
@@ -272,12 +354,22 @@ pub fn crear_empleado(
 ) -> AppResult<EmpleadoDetalle> {
     let (numero_empleado, nombre_completo, puesto) =
         validar_campos_basicos(&input.numero_empleado, &input.nombre_completo, &input.puesto)?;
+    let patron = validar_patron(&input.patron)?;
     let (esquema_pago, monto_tarjeta_fijo_centavos) =
         validar_esquema_pago(&input.esquema_pago, input.monto_tarjeta_fijo_centavos)?;
+    let (modalidad_sueldo, tarifa_hora_centavos) =
+        validar_modalidad_sueldo(&input.modalidad_sueldo, input.tarifa_hora_centavos)?;
     let fecha_ingreso = parse_fecha_iso(&input.fecha_ingreso, "fecha_ingreso")?;
     let fecha_ingreso_str = fecha_ingreso.format("%Y-%m-%d").to_string();
 
-    if input.sueldo_base_centavos <= 0 {
+    // Para empleados POR_HORA cuyo sueldo base de referencia venga en 0, calculamos semana de 48h.
+    let sueldo_base_efectivo = if modalidad_sueldo == "POR_HORA" && input.sueldo_base_centavos <= 0 {
+        tarifa_hora_centavos.checked_mul(48).unwrap_or(tarifa_hora_centavos)
+    } else {
+        input.sueldo_base_centavos
+    };
+
+    if sueldo_base_efectivo <= 0 {
         return Err(AppError::Validacion(
             "El sueldo base inicial debe ser mayor a cero".into(),
         ));
@@ -293,7 +385,7 @@ pub fn crear_empleado(
         }
         None => {
             let dias = input.dias_periodo_referencia.unwrap_or(15);
-            calcular_sueldo_diario_centavos(input.sueldo_base_centavos, dias)?
+            calcular_sueldo_diario_centavos(sueldo_base_efectivo, dias)?
         }
     };
 
@@ -331,10 +423,10 @@ pub fn crear_empleado(
 
     tx.execute(
         "INSERT INTO empleados (
-            numero_empleado, nombre_completo, curp, rfc, nss, sucursal_id,
+            numero_empleado, nombre_completo, curp, rfc, nss, sucursal_id, patron,
             puesto, fecha_ingreso, estado, esquema_pago, monto_tarjeta_fijo_centavos,
-            banco, clabe_o_cuenta, notas
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'ACTIVO', ?9, ?10, ?11, ?12, ?13)",
+            modalidad_sueldo, tarifa_hora_centavos, banco, clabe_o_cuenta, notas
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'ACTIVO', ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         params![
             numero_empleado,
             nombre_completo,
@@ -342,10 +434,13 @@ pub fn crear_empleado(
             rfc,
             nss,
             input.sucursal_id,
+            patron,
             puesto,
             fecha_ingreso_str,
             esquema_pago,
             monto_tarjeta_fijo_centavos,
+            modalidad_sueldo,
+            tarifa_hora_centavos,
             banco,
             clabe,
             notas
@@ -360,7 +455,7 @@ pub fn crear_empleado(
          ) VALUES (?1, ?2, ?3, ?4, NULL, 'Alta inicial')",
         params![
             empleado_id,
-            input.sueldo_base_centavos,
+            sueldo_base_efectivo,
             sueldo_diario,
             fecha_ingreso_str
         ],
@@ -370,9 +465,12 @@ pub fn crear_empleado(
         "numero_empleado": numero_empleado,
         "nombre_completo": nombre_completo,
         "sucursal_id": input.sucursal_id,
+        "patron": patron,
         "esquema_pago": esquema_pago,
         "monto_tarjeta_fijo_centavos": monto_tarjeta_fijo_centavos,
-        "sueldo_base_centavos": input.sueldo_base_centavos,
+        "modalidad_sueldo": modalidad_sueldo,
+        "tarifa_hora_centavos": tarifa_hora_centavos,
+        "sueldo_base_centavos": sueldo_base_efectivo,
         "sueldo_diario_centavos": sueldo_diario,
         "fecha_ingreso": fecha_ingreso_str
     })
@@ -408,8 +506,11 @@ pub fn actualizar_empleado(
 
     let (numero_empleado, nombre_completo, puesto) =
         validar_campos_basicos(&input.numero_empleado, &input.nombre_completo, &input.puesto)?;
+    let patron = validar_patron(&input.patron)?;
     let (esquema_pago, monto_tarjeta_fijo_centavos) =
         validar_esquema_pago(&input.esquema_pago, input.monto_tarjeta_fijo_centavos)?;
+    let (modalidad_sueldo, tarifa_hora_centavos) =
+        validar_modalidad_sueldo(&input.modalidad_sueldo, input.tarifa_hora_centavos)?;
 
     let curp = normalizar_opcional(input.curp.as_deref());
     let rfc = normalizar_opcional(input.rfc.as_deref());
@@ -445,10 +546,11 @@ pub fn actualizar_empleado(
     tx.execute(
         "UPDATE empleados
          SET numero_empleado = ?1, nombre_completo = ?2, curp = ?3, rfc = ?4, nss = ?5,
-             sucursal_id = ?6, puesto = ?7, esquema_pago = ?8, monto_tarjeta_fijo_centavos = ?9,
-             banco = ?10, clabe_o_cuenta = ?11, notas = ?12,
+             sucursal_id = ?6, patron = ?7, puesto = ?8, esquema_pago = ?9,
+             monto_tarjeta_fijo_centavos = ?10, modalidad_sueldo = ?11, tarifa_hora_centavos = ?12,
+             banco = ?13, clabe_o_cuenta = ?14, notas = ?15,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         WHERE id = ?13",
+         WHERE id = ?16",
         params![
             numero_empleado,
             nombre_completo,
@@ -456,9 +558,12 @@ pub fn actualizar_empleado(
             rfc,
             nss,
             input.sucursal_id,
+            patron,
             puesto,
             esquema_pago,
             monto_tarjeta_fijo_centavos,
+            modalidad_sueldo,
+            tarifa_hora_centavos,
             banco,
             clabe,
             notas,
@@ -471,9 +576,12 @@ pub fn actualizar_empleado(
         "numero_empleado": numero_empleado,
         "nombre_completo": nombre_completo,
         "sucursal_id": input.sucursal_id,
+        "patron": patron,
         "puesto": puesto,
         "esquema_pago": esquema_pago,
-        "monto_tarjeta_fijo_centavos": monto_tarjeta_fijo_centavos
+        "monto_tarjeta_fijo_centavos": monto_tarjeta_fijo_centavos,
+        "modalidad_sueldo": modalidad_sueldo,
+        "tarifa_hora_centavos": tarifa_hora_centavos
     })
     .to_string();
 

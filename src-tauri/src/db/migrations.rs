@@ -1,6 +1,6 @@
 use rusqlite::Connection;
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 struct Migration {
     version: i64,
@@ -8,11 +8,18 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    nombre: "001_initial",
-    sql: include_str!("../../migrations/001_initial.sql"),
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        nombre: "001_initial",
+        sql: include_str!("../../migrations/001_initial.sql"),
+    },
+    Migration {
+        version: 2,
+        nombre: "002_patrones_horas_tarjeta_variable",
+        sql: include_str!("../../migrations/002_patrones_horas_tarjeta_variable.sql"),
+    },
+];
 
 /// Ejecuta todas las migraciones pendientes dentro de transacciones atómicas.
 /// Devuelve la versión más alta aplicada y el conteo total de migraciones registradas.
@@ -36,13 +43,29 @@ pub fn run_migrations(conn: &mut Connection) -> AppResult<(i64, usize)> {
             continue;
         }
 
-        let tx = conn.transaction()?;
-        tx.execute_batch(migration.sql)?;
-        tx.execute(
-            "INSERT INTO schema_migrations (version, nombre) VALUES (?1, ?2)",
-            rusqlite::params![migration.version, migration.nombre],
-        )?;
-        tx.commit()?;
+        // Apagamos temporalmente FK fuera de la transacción para reconstrucciones de tablas en SQLite
+        conn.execute_batch("PRAGMA foreign_keys = OFF;")?;
+        let res = (|| -> AppResult<()> {
+            let tx = conn.transaction()?;
+            tx.execute_batch(migration.sql)?;
+            tx.execute(
+                "INSERT INTO schema_migrations (version, nombre) VALUES (?1, ?2)",
+                rusqlite::params![migration.version, migration.nombre],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })();
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        res?;
+
+        let mut fk_stmt = conn.prepare("PRAGMA foreign_key_check;")?;
+        let mut rows = fk_stmt.query([])?;
+        if rows.next()?.is_some() {
+            return Err(AppError::Integridad(format!(
+                "La migración {} dejó llaves foráneas inválidas",
+                migration.nombre
+            )));
+        }
     }
 
     let (max_version, count): (i64, usize) = conn.query_row(

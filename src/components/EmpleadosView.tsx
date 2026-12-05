@@ -20,7 +20,9 @@ import {
   type EmpleadoDetalle,
   type EmpleadoResumen,
   type EsquemaPago,
+  type ModalidadSueldo,
   type NaturalezaConcepto,
+  type PatronEmpleado,
   type Sucursal,
 } from "../types/nucleo";
 import { NuevoEmpleadoModal } from "./NuevoEmpleadoModal";
@@ -49,7 +51,7 @@ type TabFicha = "DATOS" | "SALARIOS" | "RECURRENTES" | "BAJA";
 function schemeBadgeTone(esquema: string): "amber" | "emerald" | "indigo" | "neutral" {
   if (esquema === "EFECTIVO") return "amber";
   if (esquema === "TARJETA") return "emerald";
-  if (esquema === "MIXTO") return "indigo";
+  if (esquema === "MIXTO" || esquema === "MIXTO_VARIABLE") return "indigo";
   return "neutral";
 }
 
@@ -61,6 +63,7 @@ export function EmpleadosView({
 }: Props) {
   const [empleados, setEmpleados] = useState<EmpleadoResumen[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
+  const [filtroPatron, setFiltroPatron] = useState<"TODOS" | PatronEmpleado>("TODOS");
   const [filtroEstado, setFiltroEstado] = useState<"ACTIVO" | "BAJA" | "TODOS">("ACTIVO");
   const [busqueda, setBusqueda] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -82,7 +85,8 @@ export function EmpleadosView({
       const soloActivos =
         filtroEstado === "ACTIVO" ? true : filtroEstado === "BAJA" ? false : null;
       const suc = filtroSucursal === "TODAS" ? null : filtroSucursal;
-      const list = await api.listarEmpleados(suc, soloActivos);
+      const pat = filtroPatron === "TODOS" ? null : filtroPatron;
+      const list = await api.listarEmpleados(suc, soloActivos, pat);
       setEmpleados(list);
       setSelectedId((prev) => {
         if (prev !== null && list.some((e) => e.id === prev)) return prev;
@@ -93,7 +97,7 @@ export function EmpleadosView({
     } finally {
       setLoading(false);
     }
-  }, [filtroEstado, filtroSucursal, notifyError]);
+  }, [filtroEstado, filtroPatron, filtroSucursal, notifyError]);
 
   const cargarDetalle = useCallback(
     async (id: number | null) => {
@@ -245,6 +249,16 @@ export function EmpleadosView({
             ))}
           </select>
 
+          <select
+            value={filtroPatron}
+            onChange={(e) => setFiltroPatron(e.target.value as "TODOS" | PatronEmpleado)}
+            className={selectClass("text-xs font-medium")}
+          >
+            <option value="TODOS">Todos los patrones</option>
+            <option value="CESAR">Patrón: CESAR</option>
+            <option value="ROCIO">Patrón: ROCIO</option>
+          </select>
+
           <div className="inline-flex rounded-lg border border-emerald-950/10 bg-[#F2FAF5] dark:border-white/10 dark:bg-[#09090B] p-1 text-xs">
             {(["ACTIVO", "BAJA", "TODOS"] as const).map((est) => (
               <button
@@ -329,17 +343,22 @@ export function EmpleadosView({
                         </span>
                       </div>
                       <div className="text-xs text-[#52635B] dark:text-[#A1A1AA] mt-0.5 truncate">
-                        {emp.sucursal_nombre} · {emp.puesto}
+                        {emp.patron} · {emp.sucursal_nombre} · {emp.puesto}
                       </div>
                     </div>
 
                     <div className="text-right shrink-0 space-y-1">
                       <div className="text-xs font-semibold text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
-                        {formatCentavos(emp.sueldo_base_vigente_centavos)}
+                        {emp.modalidad_sueldo === "POR_HORA"
+                          ? `${formatCentavos(emp.tarifa_hora_centavos)}/hr`
+                          : formatCentavos(emp.sueldo_base_vigente_centavos)}
                       </div>
                       <div className="flex items-center justify-end gap-1">
+                        {emp.modalidad_sueldo === "POR_HORA" && (
+                          <StatusBadge tone="amber">HORA</StatusBadge>
+                        )}
                         <StatusBadge tone={schemeBadgeTone(emp.esquema_pago)}>
-                          {emp.esquema_pago}
+                          {emp.esquema_pago === "MIXTO_VARIABLE" ? "MIXTO VAR" : emp.esquema_pago}
                         </StatusBadge>
                         {emp.estado === "BAJA" && <StatusBadge tone="red">BAJA</StatusBadge>}
                       </div>
@@ -366,6 +385,7 @@ export function EmpleadosView({
                     <h2 className="text-base font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
                       {detalle.empleado.nombre_completo}
                     </h2>
+                    <StatusBadge tone="indigo">{detalle.empleado.patron}</StatusBadge>
                     <StatusBadge tone={detalle.empleado.estado === "ACTIVO" ? "emerald" : "red"}>
                       {detalle.empleado.estado}
                     </StatusBadge>
@@ -374,7 +394,11 @@ export function EmpleadosView({
                     )}
                   </div>
                   <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] mt-1 tabular-nums">
-                    {detalle.empleado.sucursal_nombre} · {detalle.empleado.puesto} · Ingreso:{" "}
+                    {detalle.empleado.sucursal_nombre} · {detalle.empleado.puesto} ·{" "}
+                    {detalle.empleado.modalidad_sueldo === "POR_HORA"
+                      ? `Por hora (${formatCentavos(detalle.empleado.tarifa_hora_centavos)}/hr)`
+                      : "Sueldo fijo"}{" "}
+                    · Ingreso:{" "}
                     <span className="font-mono text-[#0F1F18] dark:text-[#FAFAFA]">
                       {detalle.empleado.fecha_ingreso}
                     </span>
@@ -552,10 +576,15 @@ function DatosEsquemaPanel({
   const [numeroEmpleado, setNumeroEmpleado] = useState(emp.numero_empleado);
   const [nombreCompleto, setNombreCompleto] = useState(emp.nombre_completo);
   const [sucursalId, setSucursalId] = useState(emp.sucursal_id);
+  const [patron, setPatron] = useState<PatronEmpleado>(emp.patron);
   const [puesto, setPuesto] = useState(emp.puesto);
   const [esquemaPago, setEsquemaPago] = useState<EsquemaPago>(emp.esquema_pago);
   const [tarjetaFijaPesos, setTarjetaFijaPesos] = useState(
     emp.monto_tarjeta_fijo_centavos > 0 ? centavosAInputStr(emp.monto_tarjeta_fijo_centavos) : ""
+  );
+  const [modalidadSueldo, setModalidadSueldo] = useState<ModalidadSueldo>(emp.modalidad_sueldo);
+  const [tarifaHoraPesos, setTarifaHoraPesos] = useState(
+    emp.tarifa_hora_centavos > 0 ? centavosAInputStr(emp.tarifa_hora_centavos) : ""
   );
   const [banco, setBanco] = useState(emp.banco);
   const [clabe, setClabe] = useState(emp.clabe_o_cuenta);
@@ -569,10 +598,15 @@ function DatosEsquemaPanel({
     setNumeroEmpleado(emp.numero_empleado);
     setNombreCompleto(emp.nombre_completo);
     setSucursalId(emp.sucursal_id);
+    setPatron(emp.patron);
     setPuesto(emp.puesto);
     setEsquemaPago(emp.esquema_pago);
     setTarjetaFijaPesos(
       emp.monto_tarjeta_fijo_centavos > 0 ? centavosAInputStr(emp.monto_tarjeta_fijo_centavos) : ""
+    );
+    setModalidadSueldo(emp.modalidad_sueldo);
+    setTarifaHoraPesos(
+      emp.tarifa_hora_centavos > 0 ? centavosAInputStr(emp.tarifa_hora_centavos) : ""
     );
     setBanco(emp.banco);
     setClabe(emp.clabe_o_cuenta);
@@ -585,13 +619,18 @@ function DatosEsquemaPanel({
   useEffect(() => {
     const origTarjeta =
       emp.monto_tarjeta_fijo_centavos > 0 ? centavosAInputStr(emp.monto_tarjeta_fijo_centavos) : "";
+    const origTarifa =
+      emp.tarifa_hora_centavos > 0 ? centavosAInputStr(emp.tarifa_hora_centavos) : "";
     const dirty =
       numeroEmpleado !== emp.numero_empleado ||
       nombreCompleto !== emp.nombre_completo ||
       sucursalId !== emp.sucursal_id ||
+      patron !== emp.patron ||
       puesto !== emp.puesto ||
       esquemaPago !== emp.esquema_pago ||
       tarjetaFijaPesos !== origTarjeta ||
+      modalidadSueldo !== emp.modalidad_sueldo ||
+      tarifaHoraPesos !== origTarifa ||
       banco !== emp.banco ||
       clabe !== emp.clabe_o_cuenta ||
       curp !== (emp.curp ?? "") ||
@@ -603,9 +642,12 @@ function DatosEsquemaPanel({
     numeroEmpleado,
     nombreCompleto,
     sucursalId,
+    patron,
     puesto,
     esquemaPago,
     tarjetaFijaPesos,
+    modalidadSueldo,
+    tarifaHoraPesos,
     banco,
     clabe,
     curp,
@@ -628,6 +670,16 @@ function DatosEsquemaPanel({
       montoTarjeta = parsed;
     }
 
+    let tarifaHoraCentavos = 0;
+    if (modalidadSueldo === "POR_HORA") {
+      const parsed = parsePesosACentavos(tarifaHoraPesos);
+      if (parsed === null || parsed <= 0) {
+        notifyError("En modalidad POR_HORA la tarifa por hora debe ser mayor a 0.");
+        return;
+      }
+      tarifaHoraCentavos = parsed;
+    }
+
     setSaving(true);
     try {
       await api.actualizarEmpleado({
@@ -638,9 +690,12 @@ function DatosEsquemaPanel({
         rfc: rfc.trim() || null,
         nss: nss.trim() || null,
         sucursal_id: sucursalId,
+        patron,
         puesto,
         esquema_pago: esquemaPago,
         monto_tarjeta_fijo_centavos: montoTarjeta,
+        modalidad_sueldo: modalidadSueldo,
+        tarifa_hora_centavos: tarifaHoraCentavos,
         banco,
         clabe_o_cuenta: clabe,
         notas,
@@ -688,7 +743,7 @@ function DatosEsquemaPanel({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
             Sucursal
@@ -707,6 +762,18 @@ function DatosEsquemaPanel({
           </select>
         </div>
         <div>
+          <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">Patrón *</label>
+          <select
+            disabled={esBaja}
+            value={patron}
+            onChange={(e) => setPatron(e.target.value as PatronEmpleado)}
+            className={`${selectClass("font-medium")} w-full`}
+          >
+            <option value="CESAR">CESAR</option>
+            <option value="ROCIO">ROCIO</option>
+          </select>
+        </div>
+        <div>
           <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">Puesto</label>
           <input
             type="text"
@@ -721,9 +788,40 @@ function DatosEsquemaPanel({
       <div className="rounded-lg border border-emerald-950/10 bg-[#F2FAF5]/70 dark:border-white/10 dark:bg-[#18181B]/70 p-4 space-y-3">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#52635B] dark:text-[#A1A1AA]">
           <CreditCard className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400" />
-          Esquema de Pago y Datos Bancarios
+          Esquema de Pago, Modalidad y Datos Bancarios
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+              Modalidad de Sueldo
+            </label>
+            <select
+              disabled={esBaja}
+              value={modalidadSueldo}
+              onChange={(e) => setModalidadSueldo(e.target.value as ModalidadSueldo)}
+              className={`${selectClass()} w-full`}
+            >
+              <option value="FIJO_PERIODO">Fijo por Periodo</option>
+              <option value="POR_HORA">Por Hora Trabajada</option>
+            </select>
+          </div>
+
+          {modalidadSueldo === "POR_HORA" && (
+            <div>
+              <label className="block text-xs text-emerald-700 dark:text-emerald-300 mb-1">
+                Tarifa por Hora ($)
+              </label>
+              <input
+                type="text"
+                disabled={esBaja}
+                value={tarifaHoraPesos}
+                onChange={(e) => setTarifaHoraPesos(e.target.value)}
+                placeholder="50.00"
+                className={inputClass("w-full font-mono tabular-nums")}
+              />
+            </div>
+          )}
+
           <div>
             <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
               Esquema de Pago
@@ -735,8 +833,9 @@ function DatosEsquemaPanel({
               className={`${selectClass("font-mono")} w-full`}
             >
               <option value="EFECTIVO">EFECTIVO</option>
+              <option value="MIXTO_VARIABLE">MIXTO VARIABLE (Contadora)</option>
               <option value="TARJETA">TARJETA</option>
-              <option value="MIXTO">MIXTO</option>
+              <option value="MIXTO">MIXTO (Tarjeta Fija)</option>
             </select>
           </div>
 

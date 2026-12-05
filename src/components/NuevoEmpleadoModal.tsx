@@ -7,6 +7,8 @@ import {
   parsePesosACentavos,
   type EmpleadoDetalle,
   type EsquemaPago,
+  type ModalidadSueldo,
+  type PatronEmpleado,
   type Sucursal,
 } from "../types/nucleo";
 import { btnClass, inputClass, selectClass } from "./ui/primitives";
@@ -23,10 +25,13 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
   const [numeroEmpleado, setNumeroEmpleado] = useState("");
   const [nombreCompleto, setNombreCompleto] = useState("");
   const [sucursalId, setSucursalId] = useState<number>(activas[0]?.id ?? 0);
+  const [patron, setPatron] = useState<PatronEmpleado>("CESAR");
   const [puesto, setPuesto] = useState("");
   const [fechaIngreso, setFechaIngreso] = useState(hoyIso());
   const [esquemaPago, setEsquemaPago] = useState<EsquemaPago>("EFECTIVO");
   const [tarjetaFijaPesos, setTarjetaFijaPesos] = useState("");
+  const [modalidadSueldo, setModalidadSueldo] = useState<ModalidadSueldo>("FIJO_PERIODO");
+  const [tarifaHoraPesos, setTarifaHoraPesos] = useState("");
   const [banco, setBanco] = useState("");
   const [clabe, setClabe] = useState("");
   const [sueldoBasePesos, setSueldoBasePesos] = useState("");
@@ -70,10 +75,24 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
     e.preventDefault();
     setError(null);
 
-    const sueldoCentavos = parsePesosACentavos(sueldoBasePesos);
-    if (sueldoCentavos === null || sueldoCentavos <= 0) {
-      setError("Captura un sueldo base válido en pesos (ej. 4500.00).");
-      return;
+    let sueldoCentavos = 0;
+    let tarifaHoraCentavos = 0;
+    if (modalidadSueldo === "POR_HORA") {
+      const parsedTarifa = parsePesosACentavos(tarifaHoraPesos);
+      if (parsedTarifa === null || parsedTarifa <= 0) {
+        setError("En modalidad POR_HORA debes capturar una tarifa por hora válida (ej. 50.00).");
+        return;
+      }
+      tarifaHoraCentavos = parsedTarifa;
+      const parsedRef = parsePesosACentavos(sueldoBasePesos);
+      sueldoCentavos = parsedRef && parsedRef > 0 ? parsedRef : 0;
+    } else {
+      const parsed = parsePesosACentavos(sueldoBasePesos);
+      if (parsed === null || parsed <= 0) {
+        setError("Captura un sueldo base válido en pesos (ej. 4500.00).");
+        return;
+      }
+      sueldoCentavos = parsed;
     }
 
     let montoTarjetaCentavos = 0;
@@ -100,10 +119,13 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
         rfc: rfc.trim() || null,
         nss: nss.trim() || null,
         sucursal_id: sucursalId,
+        patron,
         puesto,
         fecha_ingreso: fechaIngreso,
         esquema_pago: esquemaPago,
         monto_tarjeta_fijo_centavos: montoTarjetaCentavos,
+        modalidad_sueldo: modalidadSueldo,
+        tarifa_hora_centavos: tarifaHoraCentavos,
         banco,
         clabe_o_cuenta: clabe,
         notas,
@@ -199,7 +221,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
                     Sucursal *
@@ -214,6 +236,19 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                         {s.codigo} — {s.nombre}
                       </option>
                     ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                    Patrón *
+                  </label>
+                  <select
+                    value={patron}
+                    onChange={(e) => setPatron(e.target.value as PatronEmpleado)}
+                    className={`${selectClass("font-medium")} w-full`}
+                  >
+                    <option value="CESAR">CESAR</option>
+                    <option value="ROCIO">ROCIO</option>
                   </select>
                 </div>
                 <div>
@@ -243,29 +278,58 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-emerald-950/10 dark:border-white/10">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-3 border-t border-emerald-950/10 dark:border-white/10">
                 <div>
                   <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
-                    Sueldo Base Periodo ($) *
+                    Modalidad Sueldo *
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={sueldoBasePesos}
-                    onChange={(e) => setSueldoBasePesos(e.target.value)}
-                    placeholder="4500.00"
-                    className={inputClass("w-full font-mono tabular-nums")}
-                  />
-                  {diarioEstimadoCentavos !== null ? (
-                    <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 mt-1 tabular-nums">
-                      ≈ {formatCentavos(diarioEstimadoCentavos)} / día
-                    </p>
-                  ) : sueldoBasePesos.trim() ? (
-                    <p className="text-[11px] text-red-600 dark:text-red-300 mt-1">
-                      Formato numérico inválido
-                    </p>
-                  ) : null}
+                  <select
+                    value={modalidadSueldo}
+                    onChange={(e) => setModalidadSueldo(e.target.value as ModalidadSueldo)}
+                    className={`${selectClass()} w-full`}
+                  >
+                    <option value="FIJO_PERIODO">Fijo por Periodo</option>
+                    <option value="POR_HORA">Por Hora Trabajada</option>
+                  </select>
                 </div>
+                {modalidadSueldo === "POR_HORA" ? (
+                  <div>
+                    <label className="block text-xs text-emerald-700 dark:text-emerald-300 mb-1">
+                      Tarifa por Hora ($) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={tarifaHoraPesos}
+                      onChange={(e) => setTarifaHoraPesos(e.target.value)}
+                      placeholder="50.00"
+                      className={inputClass("w-full font-mono tabular-nums")}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                      Sueldo Base Periodo ($) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={sueldoBasePesos}
+                      onChange={(e) => setSueldoBasePesos(e.target.value)}
+                      placeholder="4500.00"
+                      className={inputClass("w-full font-mono tabular-nums")}
+                    />
+                    {diarioEstimadoCentavos !== null ? (
+                      <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 mt-1 tabular-nums">
+                        ≈ {formatCentavos(diarioEstimadoCentavos)} / día
+                      </p>
+                    ) : sueldoBasePesos.trim() ? (
+                      <p className="text-[11px] text-red-600 dark:text-red-300 mt-1">
+                        Formato numérico inválido
+                      </p>
+                    ) : null}
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
                     Días Periodo Ref.
@@ -291,8 +355,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                     className={`${selectClass("font-mono")} w-full`}
                   >
                     <option value="EFECTIVO">EFECTIVO</option>
+                    <option value="MIXTO_VARIABLE">MIXTO VARIABLE (Contadora)</option>
                     <option value="TARJETA">TARJETA</option>
-                    <option value="MIXTO">MIXTO</option>
+                    <option value="MIXTO">MIXTO (Tarjeta Fija)</option>
                   </select>
                 </div>
               </div>

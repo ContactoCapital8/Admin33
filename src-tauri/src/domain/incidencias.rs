@@ -17,6 +17,7 @@ pub struct IncidenciaDetalle {
     pub sucursal_nombre: String,
     pub periodo_id: i64,
     pub tipo: String,
+    pub recibo_destino: String,
     pub fecha: String,
     pub cantidad_centesimas: i64,
     pub monto_centavos: i64,
@@ -30,6 +31,8 @@ pub struct CrearIncidenciaInput {
     pub empleado_id: i64,
     pub periodo_id: i64,
     pub tipo: String,
+    #[serde(default)]
+    pub recibo_destino: Option<String>,
     pub fecha: String,
     pub cantidad_centesimas: i64,
     pub monto_centavos: i64,
@@ -43,6 +46,7 @@ pub struct FilaPegadaPreview {
     pub empleado_id: Option<i64>,
     pub nombre_empleado: Option<String>,
     pub tipo: String,
+    pub recibo_destino: String,
     pub fecha: String,
     pub cantidad_centesimas: i64,
     pub monto_centavos: i64,
@@ -68,6 +72,7 @@ pub fn normalizar_tipo_incidencia(raw: &str) -> AppResult<String> {
         .replace('Í', "I")
         .replace('Ó', "O")
         .replace('Ú', "U")
+        .replace('.', "")
         .replace([' ', '-'], "_");
 
     let canonical = match norm.as_str() {
@@ -76,8 +81,18 @@ pub fn normalizar_tipo_incidencia(raw: &str) -> AppResult<String> {
         "PERMISO_CON_GOCE" | "PCG" | "PERMISO_GOCE" => "PERMISO_CON_GOCE",
         "PERMISO_SIN_GOCE" | "PSG" | "PERMISO" => "PERMISO_SIN_GOCE",
         "HORA_EXTRA" | "HORAS_EXTRA" | "HORAS_EXTRAS" | "HE" => "HORA_EXTRA",
+        "HORA_EXTRA_SEPARADA" | "HORAS_EXTRA_SEPARADA" | "HE_SEPARADA" | "VALE_HORAS_EXTRA"
+        | "HORA_EXTRA_EFECTIVO" => "HORA_EXTRA_SEPARADA",
+        "HORAS_TRABAJADAS" | "HORAS" | "HRS_TRABAJADAS" | "HT" => "HORAS_TRABAJADAS",
         "BONO" | "BONOS" | "PREMIO" => "BONO",
+        "PRIMA_DOMINICAL" | "P_DOM" | "PDOM" | "PRIMA_DOM" => "PRIMA_DOMINICAL",
+        "APOYO" | "APOYOS" => "APOYO",
+        "DESAYUNO" | "DESAYUNOS" | "COMIDA" => "DESAYUNO",
         "DESCUENTO" | "DESCUENTOS" | "DESC" => "DESCUENTO",
+        "FONACOT" => "FONACOT",
+        "INFONAVIT" | "INFO" => "INFONAVIT",
+        "TICKETS" | "TICKET" | "TIKETS" | "TIKET" => "TICKETS",
+        "FALTANTES" | "FALTANTE" | "FALTANTE_CAJA" => "FALTANTES",
         "INCAPACIDAD" | "INC" => "INCAPACIDAD",
         "VACACIONES" | "VACACION" | "VAC" => "VACACIONES",
         _ => {
@@ -87,6 +102,33 @@ pub fn normalizar_tipo_incidencia(raw: &str) -> AppResult<String> {
         }
     };
     Ok(canonical.to_string())
+}
+
+pub fn normalizar_recibo_destino(tipo: &str, raw: Option<&str>) -> AppResult<String> {
+    let default_dest = if tipo == "HORA_EXTRA_SEPARADA" {
+        "HORAS_EXTRA"
+    } else {
+        "ORDINARIO"
+    };
+    let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(default_dest.to_string());
+    };
+    let up = val.to_uppercase().replace([' ', '-'], "_");
+    match up.as_str() {
+        "ORDINARIO" => {
+            if tipo == "HORA_EXTRA_SEPARADA" {
+                Err(AppError::Validacion(
+                    "El tipo HORA_EXTRA_SEPARADA siempre va al recibo HORAS_EXTRA".into(),
+                ))
+            } else {
+                Ok("ORDINARIO".to_string())
+            }
+        }
+        "HORAS_EXTRA" | "HORA_EXTRA" | "VALE" | "SEPARADO" => Ok("HORAS_EXTRA".to_string()),
+        _ => Err(AppError::Validacion(format!(
+            "Destino de recibo inválido '{val}'. Use ORDINARIO o HORAS_EXTRA"
+        ))),
+    }
 }
 
 /// Parsea fecha en formato `YYYY-MM-DD` o `DD/MM/YYYY` (frecuente al copiar de Excel).
@@ -103,6 +145,21 @@ fn parse_fecha_flexible(raw: &str) -> AppResult<String> {
     )))
 }
 
+fn es_tipo_monto_fijo(tipo: &str) -> bool {
+    matches!(
+        tipo,
+        "BONO"
+            | "DESCUENTO"
+            | "PRIMA_DOMINICAL"
+            | "APOYO"
+            | "DESAYUNO"
+            | "FONACOT"
+            | "INFONAVIT"
+            | "TICKETS"
+            | "FALTANTES"
+    )
+}
+
 fn validar_reglas_incidencia(
     tipo: &str,
     cantidad_centesimas: i64,
@@ -113,12 +170,12 @@ fn validar_reglas_incidencia(
             "Cantidad y monto de incidencia no pueden ser negativos".into(),
         ));
     }
-    if matches!(tipo, "BONO" | "DESCUENTO") && monto_centavos == 0 {
+    if es_tipo_monto_fijo(tipo) && monto_centavos == 0 {
         return Err(AppError::Validacion(format!(
             "El tipo {tipo} requiere un monto mayor a 0 centavos"
         )));
     }
-    if !matches!(tipo, "BONO" | "DESCUENTO") && cantidad_centesimas == 0 && monto_centavos == 0 {
+    if !es_tipo_monto_fijo(tipo) && cantidad_centesimas == 0 && monto_centavos == 0 {
         return Err(AppError::Validacion(format!(
             "El tipo {tipo} requiere cantidad o monto mayor a 0"
         )));
@@ -135,8 +192,8 @@ pub fn listar_incidencias_periodo(
 ) -> AppResult<Vec<IncidenciaDetalle>> {
     let mut sql = String::from(
         "SELECT i.id, i.empleado_id, e.numero_empleado, e.nombre_completo, s.nombre,
-                i.periodo_id, i.tipo, i.fecha, i.cantidad_centesimas, i.monto_centavos,
-                i.descripcion, i.origen, i.created_at
+                i.periodo_id, i.tipo, i.recibo_destino, i.fecha, i.cantidad_centesimas,
+                i.monto_centavos, i.descripcion, i.origen, i.created_at
          FROM incidencias i
          JOIN empleados e ON e.id = i.empleado_id
          JOIN sucursales s ON s.id = e.sucursal_id
@@ -165,12 +222,13 @@ pub fn listar_incidencias_periodo(
             sucursal_nombre: row.get(4)?,
             periodo_id: row.get(5)?,
             tipo: row.get(6)?,
-            fecha: row.get(7)?,
-            cantidad_centesimas: row.get(8)?,
-            monto_centavos: row.get(9)?,
-            descripcion: row.get(10)?,
-            origen: row.get(11)?,
-            created_at: row.get(12)?,
+            recibo_destino: row.get(7)?,
+            fecha: row.get(8)?,
+            cantidad_centesimas: row.get(9)?,
+            monto_centavos: row.get(10)?,
+            descripcion: row.get(11)?,
+            origen: row.get(12)?,
+            created_at: row.get(13)?,
         })
     })?;
 
@@ -195,6 +253,7 @@ pub fn crear_incidencia(
     }
 
     let tipo = normalizar_tipo_incidencia(&input.tipo)?;
+    let recibo_destino = normalizar_recibo_destino(&tipo, input.recibo_destino.as_deref())?;
     let fecha = parse_fecha_iso(&input.fecha, "fecha")?
         .format("%Y-%m-%d")
         .to_string();
@@ -226,13 +285,14 @@ pub fn crear_incidencia(
 
     tx.execute(
         "INSERT INTO incidencias (
-            empleado_id, periodo_id, tipo, fecha, cantidad_centesimas, monto_centavos,
-            descripcion, origen
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'MANUAL')",
+            empleado_id, periodo_id, tipo, recibo_destino, fecha, cantidad_centesimas,
+            monto_centavos, descripcion, origen
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'MANUAL')",
         params![
             input.empleado_id,
             input.periodo_id,
             tipo,
+            recibo_destino,
             fecha,
             input.cantidad_centesimas,
             input.monto_centavos,
@@ -245,6 +305,7 @@ pub fn crear_incidencia(
         "empleado_id": input.empleado_id,
         "periodo_id": input.periodo_id,
         "tipo": tipo,
+        "recibo_destino": recibo_destino,
         "fecha": fecha,
         "cantidad_centesimas": input.cantidad_centesimas,
         "monto_centavos": input.monto_centavos,
@@ -353,6 +414,7 @@ pub fn previsualizar_pegado_incidencias(
         let cant_raw = cols.get(3).copied().unwrap_or("");
         let monto_raw = cols.get(4).copied().unwrap_or("");
         let desc_raw = cols.get(5).copied().unwrap_or("");
+        let dest_raw = cols.get(6).copied();
 
         let mut row_errors: Vec<String> = Vec::new();
 
@@ -391,6 +453,14 @@ pub fn previsualizar_pegado_incidencias(
             }
         };
 
+        let recibo_destino = match normalizar_recibo_destino(&tipo_canon, dest_raw) {
+            Ok(d) => d,
+            Err(e) => {
+                row_errors.push(e.to_string());
+                "ORDINARIO".to_string()
+            }
+        };
+
         let fecha_canon = if fecha_raw.is_empty() {
             periodo.fecha_inicio.clone()
         } else {
@@ -404,7 +474,7 @@ pub fn previsualizar_pegado_incidencias(
         };
 
         let cantidad_centesimas = if cant_raw.is_empty() {
-            if matches!(tipo_canon.as_str(), "BONO" | "DESCUENTO") {
+            if es_tipo_monto_fijo(&tipo_canon) {
                 0
             } else {
                 100
@@ -451,6 +521,7 @@ pub fn previsualizar_pegado_incidencias(
             empleado_id,
             nombre_empleado,
             tipo: tipo_canon,
+            recibo_destino,
             fecha: fecha_canon,
             cantidad_centesimas,
             monto_centavos,
@@ -506,13 +577,14 @@ pub fn confirmar_pegado_incidencias(
         })?;
         tx.execute(
             "INSERT INTO incidencias (
-                empleado_id, periodo_id, tipo, fecha, cantidad_centesimas, monto_centavos,
-                descripcion, origen
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'EXCEL_PEGADO')",
+                empleado_id, periodo_id, tipo, recibo_destino, fecha, cantidad_centesimas,
+                monto_centavos, descripcion, origen
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'EXCEL_PEGADO')",
             params![
                 emp_id,
                 periodo_id,
                 fila.tipo,
+                fila.recibo_destino,
                 fila.fecha,
                 fila.cantidad_centesimas,
                 fila.monto_centavos,
@@ -546,8 +618,8 @@ pub fn confirmar_pegado_incidencias(
 fn obtener_incidencia_detalle(conn: &Connection, id: i64) -> AppResult<IncidenciaDetalle> {
     conn.query_row(
         "SELECT i.id, i.empleado_id, e.numero_empleado, e.nombre_completo, s.nombre,
-                i.periodo_id, i.tipo, i.fecha, i.cantidad_centesimas, i.monto_centavos,
-                i.descripcion, i.origen, i.created_at
+                i.periodo_id, i.tipo, i.recibo_destino, i.fecha, i.cantidad_centesimas,
+                i.monto_centavos, i.descripcion, i.origen, i.created_at
          FROM incidencias i
          JOIN empleados e ON e.id = i.empleado_id
          JOIN sucursales s ON s.id = e.sucursal_id
@@ -562,12 +634,13 @@ fn obtener_incidencia_detalle(conn: &Connection, id: i64) -> AppResult<Incidenci
                 sucursal_nombre: row.get(4)?,
                 periodo_id: row.get(5)?,
                 tipo: row.get(6)?,
-                fecha: row.get(7)?,
-                cantidad_centesimas: row.get(8)?,
-                monto_centavos: row.get(9)?,
-                descripcion: row.get(10)?,
-                origen: row.get(11)?,
-                created_at: row.get(12)?,
+                recibo_destino: row.get(7)?,
+                fecha: row.get(8)?,
+                cantidad_centesimas: row.get(9)?,
+                monto_centavos: row.get(10)?,
+                descripcion: row.get(11)?,
+                origen: row.get(12)?,
+                created_at: row.get(13)?,
             })
         },
     )

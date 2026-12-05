@@ -51,7 +51,7 @@ struct FilaContadora {
     neto_centavos: i64,
 }
 
-fn cell_to_string(cell: &Data) -> String {
+pub(crate) fn cell_to_string(cell: &Data) -> String {
     match cell {
         Data::Empty => String::new(),
         Data::String(s) => s.trim().to_string(),
@@ -64,7 +64,7 @@ fn cell_to_string(cell: &Data) -> String {
     }
 }
 
-fn cell_to_centavos(cell: &Data, campo: &str) -> AppResult<i64> {
+pub(crate) fn cell_to_centavos(cell: &Data, campo: &str) -> AppResult<i64> {
     match cell {
         Data::Empty => Ok(0),
         Data::Int(i) => {
@@ -354,7 +354,7 @@ fn ejecutar_conciliacion(
                     r.neto_centavos
              FROM recibos r
              JOIN empleados e ON e.id = r.empleado_id
-             WHERE r.periodo_id = ?1",
+             WHERE r.periodo_id = ?1 AND r.tipo_recibo = 'ORDINARIO'",
         )?;
         let rows = stmt.query_map(params![periodo_id], |r| {
             Ok(ReciboSistema {

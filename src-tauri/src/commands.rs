@@ -14,7 +14,8 @@ use crate::domain::conciliacion::{
 };
 use crate::domain::empleados::{
     actualizar_empleado as domain_actualizar_empleado, crear_empleado as domain_crear_empleado,
-    dar_baja_empleado as domain_dar_baja_empleado, listar_empleados as domain_listar_empleados,
+    dar_baja_empleado as domain_dar_baja_empleado,
+    listar_empleados_con_filtro as domain_listar_empleados_con_filtro,
     obtener_empleado_detalle as domain_obtener_empleado_detalle, ActualizarEmpleadoInput,
     BajaResultado, CrearEmpleadoInput, DarBajaEmpleadoInput, EmpleadoDetalle, EmpleadoResumen,
 };
@@ -51,6 +52,15 @@ use crate::domain::nomina::{
 use crate::domain::periodos::{
     crear_periodo as domain_crear_periodo, listar_periodos as domain_listar_periodos,
     CrearPeriodoInput, Periodo,
+};
+use crate::domain::plantilla_contadora::{
+    confirmar_plantilla_contadora as domain_confirmar_plantilla_contadora,
+    generar_plantilla_contadora_xlsx as domain_generar_plantilla_contadora_xlsx,
+    guardar_dispersion_tarjeta as domain_guardar_dispersion_tarjeta,
+    listar_dispersion_tarjeta_periodo as domain_listar_dispersion_tarjeta_periodo,
+    previsualizar_plantilla_contadora as domain_previsualizar_plantilla_contadora,
+    DispersionTarjetaItem, GuardarDispersionTarjetaInput, PlantillaContadoraInput,
+    PlantillaGeneradaInfo, PlantillaImportPreview, ResultadoImportPlantilla,
 };
 use crate::domain::prestamos::{
     crear_prestamo as domain_crear_prestamo, listar_prestamos as domain_listar_prestamos,
@@ -140,10 +150,16 @@ pub fn listar_empleados(
     sesion: State<'_, SessionState>,
     sucursal_id: Option<i64>,
     solo_activos: Option<bool>,
+    patron: Option<String>,
 ) -> AppResult<Vec<EmpleadoResumen>> {
     db.with_conn(|conn| {
         let es_consulta = exigir_lectura(conn, &sesion)?;
-        let mut list = domain_listar_empleados(conn, sucursal_id, solo_activos)?;
+        let mut list = domain_listar_empleados_con_filtro(
+            conn,
+            sucursal_id,
+            solo_activos,
+            patron.as_deref(),
+        )?;
         if es_consulta {
             for e in &mut list {
                 enmascarar_empleado_resumen(e);
@@ -834,5 +850,71 @@ pub fn verificar_respaldo_cifrado(
     db.with_conn(|conn| {
         let _ = exigir_rol(conn, &sesion, &["ADMIN"])?;
         domain_verificar_respaldo_cifrado(&canon, &passphrase)
+    })
+}
+
+// ============================================================================
+// Etapa 6: Tarjeta Variable del Periodo y Plantilla Oficial Contadora (.xlsx)
+// ============================================================================
+
+#[tauri::command]
+pub fn listar_dispersion_tarjeta_periodo(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    periodo_id: i64,
+) -> AppResult<Vec<DispersionTarjetaItem>> {
+    db.with_conn(|conn| {
+        let _ = exigir_lectura(conn, &sesion)?;
+        domain_listar_dispersion_tarjeta_periodo(conn, periodo_id)
+    })
+}
+
+#[tauri::command]
+pub fn guardar_dispersion_tarjeta(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: GuardarDispersionTarjetaInput,
+) -> AppResult<()> {
+    db.with_conn(|conn| {
+        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_guardar_dispersion_tarjeta(conn, input)
+    })
+}
+
+#[tauri::command]
+pub fn generar_plantilla_contadora_xlsx(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    periodo_id: i64,
+) -> AppResult<PlantillaGeneradaInfo> {
+    let dir = sub_output_dir(&app, "exportaciones_excel")?;
+    db.with_conn(|conn| {
+        let _ = exigir_lectura(conn, &sesion)?;
+        domain_generar_plantilla_contadora_xlsx(conn, periodo_id, &dir)
+    })
+}
+
+#[tauri::command]
+pub fn previsualizar_plantilla_contadora(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: PlantillaContadoraInput,
+) -> AppResult<PlantillaImportPreview> {
+    db.with_conn(|conn| {
+        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_previsualizar_plantilla_contadora(conn, &input)
+    })
+}
+
+#[tauri::command]
+pub fn confirmar_plantilla_contadora(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: PlantillaContadoraInput,
+) -> AppResult<ResultadoImportPlantilla> {
+    db.with_conn(|conn| {
+        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_confirmar_plantilla_contadora(conn, input)
     })
 }

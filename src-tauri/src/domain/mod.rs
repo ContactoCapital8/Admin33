@@ -1,4 +1,4 @@
-pub mod analitica;
+﻿pub mod analitica;
 pub mod audit;
 pub mod conciliacion;
 pub mod empleados;
@@ -8,6 +8,7 @@ pub mod incidencias;
 pub mod nomina;
 pub mod pdf_recibos;
 pub mod periodos;
+pub mod plantilla_contadora;
 pub mod prestamos;
 pub mod recurrentes;
 pub mod reportes;
@@ -75,10 +76,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Vendedor".into(),
                     fecha_ingreso: "2026-01-10".into(),
                     esquema_pago: "EFECTIVO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -138,10 +142,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Auxiliar".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "MIXTO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -162,10 +169,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Auxiliar".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "TARJETA".into(),
                     monto_tarjeta_fijo_centavos: 100_000,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "BBVA".into(),
                     clabe_o_cuenta: "012345".into(),
                     notas: "".into(),
@@ -186,10 +196,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Cajera".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "MIXTO".into(),
                     monto_tarjeta_fijo_centavos: 200_000,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "Santander".into(),
                     clabe_o_cuenta: "998877".into(),
                     notas: "".into(),
@@ -211,9 +224,12 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Encargada".into(),
                     esquema_pago: "TARJETA".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "Santander".into(),
                     clabe_o_cuenta: "998877".into(),
                     notas: "Promoción".into(),
@@ -249,10 +265,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Contadora".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "TARJETA".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "BBVA".into(),
                     clabe_o_cuenta: "123".into(),
                     notas: "".into(),
@@ -359,10 +378,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Chofer".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "EFECTIVO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -494,10 +516,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Operadora".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "EFECTIVO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -515,10 +540,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Almacén".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "TARJETA".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "BBVA".into(),
                     clabe_o_cuenta: "123".into(),
                     notas: "".into(),
@@ -548,6 +576,7 @@ mod tests {
                     empleado_id: emp1.empleado.id,
                     periodo_id: per.id,
                     tipo: "RETARDO".into(),
+                    recibo_destino: None,
                     fecha: "2026-02-03".into(),
                     cantidad_centesimas: 100,
                     monto_centavos: 0,
@@ -596,6 +625,7 @@ mod tests {
                     empleado_id: emp2.empleado.id,
                     periodo_id: per.id,
                     tipo: "FALTA".into(),
+                    recibo_destino: None,
                     fecha: "2026-02-10".into(),
                     cantidad_centesimas: 100,
                     monto_centavos: 0,
@@ -644,10 +674,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Técnico".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "MIXTO".into(),
                     monto_tarjeta_fijo_centavos: 150_000,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "Banorte".into(),
                     clabe_o_cuenta: "555".into(),
                     notas: "".into(),
@@ -795,10 +828,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Cajera".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "MIXTO".into(),
                     monto_tarjeta_fijo_centavos: 200_000,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "BBVA".into(),
                     clabe_o_cuenta: "111".into(),
                     notas: "".into(),
@@ -818,10 +854,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Almacén".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "EFECTIVO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -863,6 +902,7 @@ mod tests {
                     empleado_id: emp1.empleado.id,
                     periodo_id: per.id,
                     tipo: "FALTA".into(),
+                    recibo_destino: None,
                     fecha: "2026-03-04".into(),
                     cantidad_centesimas: 100,
                     monto_centavos: 0,
@@ -875,6 +915,7 @@ mod tests {
                     empleado_id: emp2.empleado.id,
                     periodo_id: per.id,
                     tipo: "HORA_EXTRA".into(),
+                    recibo_destino: None,
                     fecha: "2026-03-05".into(),
                     cantidad_centesimas: 200, // 2.00 horas dobles -> (30_000 * 200) / 400 = 15_000 ($150)
                     monto_centavos: 0,
@@ -887,6 +928,7 @@ mod tests {
                     empleado_id: emp2.empleado.id,
                     periodo_id: per.id,
                     tipo: "BONO".into(),
+                    recibo_destino: None,
                     fecha: "2026-03-06".into(),
                     cantidad_centesimas: 0,
                     monto_centavos: 50_000,
@@ -978,10 +1020,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Ventas".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "TARJETA".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "BBVA".into(),
                     clabe_o_cuenta: "123".into(),
                     notas: "".into(),
@@ -999,10 +1044,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc.id,
+                    patron: "CESAR".into(),
                     puesto: "Soporte".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "EFECTIVO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -1062,6 +1110,7 @@ mod tests {
                     empleado_id: emp1.empleado.id,
                     periodo_id: per2.id,
                     tipo: "FALTA".into(),
+                    recibo_destino: None,
                     fecha: "2026-01-20".into(),
                     cantidad_centesimas: 1500, // 15 días
                     monto_centavos: 0,
@@ -1074,6 +1123,7 @@ mod tests {
                     empleado_id: emp1.empleado.id,
                     periodo_id: per2.id,
                     tipo: "DESCUENTO".into(),
+                    recibo_destino: None,
                     fecha: "2026-01-21".into(),
                     cantidad_centesimas: 0,
                     monto_centavos: 20_000,
@@ -1189,10 +1239,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc1.id,
+                    patron: "CESAR".into(),
                     puesto: "Cajera".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "MIXTO".into(),
                     monto_tarjeta_fijo_centavos: 200_000,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "BBVA".into(),
                     clabe_o_cuenta: "111".into(),
                     notas: "".into(),
@@ -1210,10 +1263,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc1.id,
+                    patron: "CESAR".into(),
                     puesto: "Chofer".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "EFECTIVO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -1231,10 +1287,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc2.id,
+                    patron: "CESAR".into(),
                     puesto: "Vendedora".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "EFECTIVO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -1433,10 +1492,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc1.id,
+                    patron: "CESAR".into(),
                     puesto: "Cajera".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "EFECTIVO".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "".into(),
                     clabe_o_cuenta: "".into(),
                     notas: "".into(),
@@ -1454,10 +1516,13 @@ mod tests {
                     rfc: None,
                     nss: None,
                     sucursal_id: suc2.id,
+                    patron: "CESAR".into(),
                     puesto: "Chofer".into(),
                     fecha_ingreso: "2026-01-01".into(),
                     esquema_pago: "TARJETA".into(),
                     monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
                     banco: "BBVA".into(),
                     clabe_o_cuenta: "123".into(),
                     notas: "".into(),
@@ -1486,6 +1551,7 @@ mod tests {
                     empleado_id: e1.empleado.id,
                     periodo_id: per.id,
                     tipo: "FALTA".into(),
+                    recibo_destino: None,
                     fecha: "2026-05-05".into(),
                     cantidad_centesimas: 100,
                     monto_centavos: 0,
@@ -1592,6 +1658,274 @@ mod tests {
             let plain_len =
                 verificar_respaldo_cifrado(Path::new(&bak.ruta_archivo), "LlaveMaestra#2026")?;
             assert!(plain_len > 4096);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn etapa_6_patrones_horas_tarjeta_variable_vale_extra_y_plantilla_contadora() {
+        use crate::domain::empleados::listar_empleados_con_filtro;
+        use crate::domain::nomina::{
+            calcular_prenomina_periodo, cerrar_periodo, obtener_recibo_con_partidas, resolver_alerta,
+        };
+        use crate::domain::periodos::{crear_periodo, CrearPeriodoInput};
+        use crate::domain::plantilla_contadora::{
+            confirmar_plantilla_contadora, generar_plantilla_contadora_xlsx,
+            guardar_dispersion_tarjeta, previsualizar_plantilla_contadora,
+            GuardarDispersionTarjetaInput, PlantillaContadoraInput,
+        };
+        use calamine::{open_workbook_auto, Reader};
+        use std::path::Path;
+        use tempfile::TempDir;
+
+        let tmp = TempDir::new().unwrap();
+        let (db, _) = DbManager::initialize_at(tmp.path()).unwrap();
+
+        db.with_conn(|conn| {
+            let suc = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "SUC-SOL".into(),
+                    nombre: "Solares".into(),
+                    direccion: "Av. Central".into(),
+                },
+            )?;
+
+            // Patrón obligatorio (solo CESAR o ROCIO).
+            assert!(crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "999".into(),
+                    nombre_completo: "Sin Patrón".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc.id,
+                    patron: "NINGUNO".into(),
+                    puesto: "Cajero".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 220_000,
+                    sueldo_diario_centavos: None,
+                    dias_periodo_referencia: Some(7),
+                },
+            )
+            .is_err());
+
+            // Empleado 049 (CESAR, MIXTO_VARIABLE, sueldo fijo $2,200.00).
+            let emp_fijo = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "049".into(),
+                    nombre_completo: "Romero Pedro".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc.id,
+                    patron: "CESAR".into(),
+                    puesto: "Almacén".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "MIXTO_VARIABLE".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
+                    banco: "BBVA".into(),
+                    clabe_o_cuenta: "012".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 220_000,
+                    sueldo_diario_centavos: None,
+                    dias_periodo_referencia: Some(7),
+                },
+            )?;
+
+            // Empleado 056 (ROCIO, POR_HORA $50.00/hr, MIXTO_VARIABLE).
+            let emp_hora = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "056".into(),
+                    nombre_completo: "Ramos Jacobo".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc.id,
+                    patron: "ROCIO".into(),
+                    puesto: "Piso".into(),
+                    fecha_ingreso: "2026-01-01".into(),
+                    esquema_pago: "MIXTO_VARIABLE".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "POR_HORA".into(),
+                    tarifa_hora_centavos: 5_000,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 0,
+                    sueldo_diario_centavos: None,
+                    dias_periodo_referencia: Some(7),
+                },
+            )?;
+
+            // Filtro por patrón.
+            assert_eq!(
+                listar_empleados_con_filtro(conn, None, Some(true), Some("CESAR"))?.len(),
+                1
+            );
+            assert_eq!(
+                listar_empleados_con_filtro(conn, None, Some(true), Some("ROCIO"))?.len(),
+                1
+            );
+
+            let per = crear_periodo(
+                conn,
+                CrearPeriodoInput {
+                    codigo: "SEM-42-2026".into(),
+                    nombre: "Semana 42".into(),
+                    tipo_periodo: "SEMANAL".into(),
+                    fecha_inicio: "2026-10-12".into(),
+                    fecha_fin: "2026-10-18".into(),
+                    fecha_pago: "2026-10-19".into(),
+                    dias_periodo: 7,
+                },
+            )?;
+
+            // 1. Descargar Plantilla Oficial Excel y validar hojas CESAR / ROCIO / RESUMEN.
+            let plantilla = generar_plantilla_contadora_xlsx(conn, per.id, tmp.path())?;
+            assert_eq!(plantilla.total_cesar, 1);
+            assert_eq!(plantilla.total_rocio, 1);
+            assert!(Path::new(&plantilla.ruta_archivo).exists());
+            let wb = open_workbook_auto(&plantilla.ruta_archivo).unwrap();
+            assert_eq!(wb.sheet_names(), &["CESAR", "ROCIO", "RESUMEN"]);
+
+            // 2. Importar tabla con duplicado ordinario (#056 dos veces) -> debe bloquearse en preview y confirm.
+            let tabla_duplicada = "No. Emp\tHoras\tSueldo\tTarjeta\n056\t40\t2000\t1000\n056\t8\t400\t0";
+            let prev_dup = previsualizar_plantilla_contadora(
+                conn,
+                &PlantillaContadoraInput {
+                    periodo_id: per.id,
+                    ruta_xlsx: None,
+                    archivo_bytes: None,
+                    nombre_archivo: None,
+                    texto_tabla: Some(tabla_duplicada.into()),
+                    hoja: None,
+                },
+            )?;
+            assert_eq!(prev_dup.duplicados_detectados, 1);
+            assert!(confirmar_plantilla_contadora(
+                conn,
+                PlantillaContadoraInput {
+                    periodo_id: per.id,
+                    ruta_xlsx: None,
+                    archivo_bytes: None,
+                    nombre_archivo: None,
+                    texto_tabla: Some(tabla_duplicada.into()),
+                    hoja: None,
+                },
+            )
+            .is_err());
+
+            // 3. Importar plantilla correcta con:
+            // - #049: Tarjeta $1,600, P.Dom $80, INFONAVIT $420, Tickets $117, Faltantes $50
+            //   y además Vale Horas Extra separado $650 menos Tickets $217.71 -> neto vale $432.29!
+            // - #056: 48.50 hrs ($2,425.00 sistema vs $2,300.00 escrito por contadora -> alerta discrepancia),
+            //   Tarjeta $2,500 (excede $2,425 -> se topa a $2,425 y emite alerta TARJETA_EXCEDE_SUELDO).
+            let tabla_ok = concat!(
+                "No. Emp\tHoras\tSueldo\tTarjeta\tP. Dom\tINFONAVIT\tTickets\tFaltantes\tHrs Extra Separadas\tTickets en Hrs Extra\n",
+                "049\t0\t2200\t1600\t80\t420\t117\t50\t650\t217.71\n",
+                "056\t48.5\t2300\t2500\t0\t0\t0\t0\t0\t0"
+            );
+            let prev_ok = previsualizar_plantilla_contadora(
+                conn,
+                &PlantillaContadoraInput {
+                    periodo_id: per.id,
+                    ruta_xlsx: None,
+                    archivo_bytes: None,
+                    nombre_archivo: None,
+                    texto_tabla: Some(tabla_ok.into()),
+                    hoja: None,
+                },
+            )?;
+            assert_eq!(prev_ok.total_errores, 0);
+            assert_eq!(prev_ok.discrepancias_horas_detectadas, 1);
+            assert_eq!(prev_ok.filas[1].sueldo_calculado_sistema_centavos, 242_500);
+
+            let res_imp = confirmar_plantilla_contadora(
+                conn,
+                PlantillaContadoraInput {
+                    periodo_id: per.id,
+                    ruta_xlsx: None,
+                    archivo_bytes: None,
+                    nombre_archivo: None,
+                    texto_tabla: Some(tabla_ok.into()),
+                    hoja: None,
+                },
+            )?;
+            assert_eq!(res_imp.dispersiones_actualizadas, 2);
+            assert_eq!(res_imp.vales_horas_extra_creados, 1);
+
+            // Actualizar manualmente tarjeta de 056 a $1,000 para verificar edición puntual antes de calcular.
+            guardar_dispersion_tarjeta(
+                conn,
+                GuardarDispersionTarjetaInput {
+                    periodo_id: per.id,
+                    empleado_id: emp_hora.empleado.id,
+                    tarjeta_centavos: 100_000,
+                    notas: "Ajuste tarjeta 056".into(),
+                },
+            )?;
+
+            let nom = calcular_prenomina_periodo(conn, per.id)?;
+            // 2 recibos ORDINARIO + 1 vale HORAS_EXTRA de 049 = 3 recibos.
+            assert_eq!(nom.total_recibos, 3);
+
+            let rec_049_ord = nom
+                .recibos
+                .iter()
+                .find(|r| r.empleado_id == emp_fijo.empleado.id && r.tipo_recibo == "ORDINARIO")
+                .unwrap();
+            // Base 2200 + PDom 80 - INFONAVIT 420 - Tickets 117 - Faltantes 50 = 1693.00 -> Tarjeta 1600, Efectivo 93.00!
+            assert_eq!(rec_049_ord.neto_centavos, 169_300);
+            assert_eq!(rec_049_ord.pago_tarjeta_centavos, 160_000);
+            assert_eq!(rec_049_ord.pago_efectivo_centavos, 9_300);
+            assert_eq!(rec_049_ord.patron_usado, "CESAR");
+
+            let rec_049_he = nom
+                .recibos
+                .iter()
+                .find(|r| r.empleado_id == emp_fijo.empleado.id && r.tipo_recibo == "HORAS_EXTRA")
+                .unwrap();
+            assert_eq!(rec_049_he.neto_centavos, 43_229); // $650.00 - $217.71
+            assert_eq!(rec_049_he.pago_tarjeta_centavos, 0);
+            assert_eq!(rec_049_he.pago_efectivo_centavos, 43_229);
+
+            let rec_056 = nom
+                .recibos
+                .iter()
+                .find(|r| r.empleado_id == emp_hora.empleado.id && r.tipo_recibo == "ORDINARIO")
+                .unwrap();
+            assert_eq!(rec_056.sueldo_base_usado_centavos, 242_500);
+            assert_eq!(rec_056.pago_tarjeta_centavos, 100_000);
+            assert_eq!(rec_056.pago_efectivo_centavos, 142_500);
+            assert_eq!(rec_056.patron_usado, "ROCIO");
+
+            let det_056 = obtener_recibo_con_partidas(conn, rec_056.id)?;
+            assert!(det_056
+                .partidas
+                .iter()
+                .any(|p| p.categoria == "HORAS_TRABAJADAS" && p.monto_centavos == 242_500));
+
+            for al in &nom.alertas {
+                if al.severidad == "CRITICA" && !al.resuelta {
+                    resolver_alerta(conn, al.id, "Validado en test Etapa 6")?;
+                }
+            }
+            let cerrado = cerrar_periodo(conn, per.id, "Cierre Etapa 6")?;
+            assert_eq!(cerrado.estado_periodo, "CERRADO");
             Ok(())
         })
         .unwrap();
