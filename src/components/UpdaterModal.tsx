@@ -21,9 +21,18 @@ import { useToast } from "./ui/ToastContext";
 interface UpdaterModalProps {
   open: boolean;
   onClose: () => void;
+  initialCheck?: UpdateCheckResult | null;
+  onUpdateCheck?: (res: UpdateCheckResult | null) => void;
+  onConfigChange?: (configurado: boolean) => void;
 }
 
-export function UpdaterModal({ open, onClose }: UpdaterModalProps) {
+export function UpdaterModal({
+  open,
+  onClose,
+  initialCheck = null,
+  onUpdateCheck,
+  onConfigChange,
+}: UpdaterModalProps) {
   const [config, setConfig] = useState<UpdaterConfigResponse | null>(null);
   const [repoInput, setRepoInput] = useState("");
   const [pubkeyInput, setPubkeyInput] = useState("");
@@ -32,11 +41,32 @@ export function UpdaterModal({ open, onClose }: UpdaterModalProps) {
   const [checking, setChecking] = useState(false);
   const [savingCfg, setSavingCfg] = useState(false);
   const [installing, setInstalling] = useState(false);
-  const [result, setResult] = useState<UpdateCheckResult | null>(null);
+  const [result, setResult] = useState<UpdateCheckResult | null>(initialCheck);
   const [downloadedBytes, setDownloadedBytes] = useState(0);
   const [totalBytes, setTotalBytes] = useState<number | null>(null);
 
   const { notifyError, notifySuccess } = useToast();
+
+  const buscarActualizacion = useCallback(
+    async (silencioso = false) => {
+      setChecking(true);
+      try {
+        const res = await apiUpdater.verificarActualizacionGithub();
+        setResult(res);
+        onUpdateCheck?.(res);
+        if (!res.disponible && !silencioso) {
+          notifySuccess(`Ya tienes la última versión (v${res.version_actual}).`);
+        }
+      } catch (err) {
+        if (!silencioso) {
+          notifyError(err);
+        }
+      } finally {
+        setChecking(false);
+      }
+    },
+    [notifyError, notifySuccess, onUpdateCheck]
+  );
 
   const cargarConfig = useCallback(async () => {
     try {
@@ -45,18 +75,21 @@ export function UpdaterModal({ open, onClose }: UpdaterModalProps) {
       setRepoInput(cfg.github_repo);
       setPubkeyInput(cfg.pubkey);
       setShowConfig(!cfg.configurado);
+      if (cfg.configurado) {
+        void buscarActualizacion(true);
+      }
     } catch (err) {
       notifyError(err);
     }
-  }, [notifyError]);
+  }, [buscarActualizacion, notifyError]);
 
   useEffect(() => {
     if (!open) return;
-    setResult(null);
+    setResult(initialCheck);
     setDownloadedBytes(0);
     setTotalBytes(null);
     void cargarConfig();
-  }, [open, cargarConfig]);
+  }, [open, initialCheck, cargarConfig]);
 
   useEffect(() => {
     if (!open) return;
@@ -94,8 +127,12 @@ export function UpdaterModal({ open, onClose }: UpdaterModalProps) {
     try {
       const updated = await apiUpdater.guardarConfigActualizador(repoInput, pubkeyInput);
       setConfig(updated);
+      onConfigChange?.(updated.configurado);
       setShowConfig(false);
       notifySuccess("Repositorio GitHub y clave pública guardados.");
+      if (updated.configurado) {
+        void buscarActualizacion(true);
+      }
     } catch (err) {
       notifyError(err);
     } finally {
@@ -104,19 +141,8 @@ export function UpdaterModal({ open, onClose }: UpdaterModalProps) {
   };
 
   const handleBuscarActualizacion = async () => {
-    setChecking(true);
     setResult(null);
-    try {
-      const res = await apiUpdater.verificarActualizacionGithub();
-      setResult(res);
-      if (!res.disponible) {
-        notifySuccess(`Ya tienes la última versión (v${res.version_actual}).`);
-      }
-    } catch (err) {
-      notifyError(err);
-    } finally {
-      setChecking(false);
-    }
+    await buscarActualizacion(false);
   };
 
   const handleInstalar = async () => {

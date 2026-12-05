@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { api } from "./api/nucleo";
 import { apiEtapa2 } from "./api/etapa2";
 import { apiEtapa5 } from "./api/etapa5";
+import { apiUpdater, type UpdateCheckResult } from "./api/updater";
 import { AnaliticaReportesView } from "./components/AnaliticaReportesView";
 import { AuditorExcelView } from "./components/AuditorExcelView";
 import { DashboardView } from "./components/DashboardView";
@@ -128,6 +129,8 @@ export function App() {
   const [sidebarCompacta, setSidebarCompacta] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [updaterOpen, setUpdaterOpen] = useState(false);
+  const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
+  const [updaterConfigurado, setUpdaterConfigurado] = useState(false);
 
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [empleadosGlobal, setEmpleadosGlobal] = useState<EmpleadoResumen[]>([]);
@@ -185,6 +188,28 @@ export function App() {
   useEffect(() => {
     void cargarInicial();
   }, [cargarInicial]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const checkGithubSilently = async () => {
+      try {
+        const cfg = await apiUpdater.obtenerConfigActualizador();
+        if (cancelled) return;
+        setUpdaterConfigurado(cfg.configurado);
+        if (!cfg.configurado) return;
+        const res = await apiUpdater.verificarActualizacionGithub();
+        if (!cancelled) {
+          setUpdateCheck(res);
+        }
+      } catch {
+        // Silencioso en arranque offline-first
+      }
+    };
+    void checkGithubSilently();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -245,18 +270,36 @@ export function App() {
     health.journal_mode.toLowerCase() === "wal" &&
     health.foreign_keys_enabled;
 
+  const hayNuevaVersion = Boolean(updateCheck?.disponible && updateCheck.version_nueva);
+
   if (sesion && sesion.usuarios_configurados && !sesion.autenticado) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-[#F7FCF9] via-white to-[#EBF7F0] dark:bg-none dark:bg-[#09090B] text-[#0F1F18] dark:text-[#FAFAFA] flex items-center justify-center p-6 transition-colors duration-200">
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="fixed top-4 right-4 p-2 rounded-lg border border-emerald-950/10 bg-white/90 hover:bg-emerald-50 text-[#52635B] hover:text-[#0F1F18] dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] shadow-sm transition-colors"
-          title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
-          aria-label="Alternar tema"
-        >
-          {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-emerald-700" />}
-        </button>
+        <div className="fixed top-4 right-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setUpdaterOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-950/10 bg-white/90 hover:bg-emerald-50 text-xs text-[#52635B] hover:text-[#0F1F18] dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] shadow-sm transition-colors"
+            title="Buscar e instalar actualizaciones desde GitHub"
+          >
+            <DownloadCloud className="w-4 h-4 text-emerald-600 dark:text-indigo-400" />
+            <span>Actualizar</span>
+            {hayNuevaVersion && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-600 text-white dark:bg-indigo-500">
+                v{updateCheck?.version_nueva}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="p-2 rounded-lg border border-emerald-950/10 bg-white/90 hover:bg-emerald-50 text-[#52635B] hover:text-[#0F1F18] dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] shadow-sm transition-colors"
+            title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+            aria-label="Alternar tema"
+          >
+            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-emerald-700" />}
+          </button>
+        </div>
 
         <form
           onSubmit={(e) => void handleLogin(e)}
@@ -309,6 +352,17 @@ export function App() {
             {loggingIn ? "Verificando..." : "Entrar"}
           </button>
         </form>
+
+        <UpdaterModal
+          open={updaterOpen}
+          onClose={() => setUpdaterOpen(false)}
+          initialCheck={updateCheck}
+          onConfigChange={setUpdaterConfigurado}
+          onUpdateCheck={(res) => {
+            setUpdateCheck(res);
+            if (res) setUpdaterConfigurado(true);
+          }}
+        />
       </div>
     );
   }
@@ -436,18 +490,29 @@ export function App() {
           <button
             type="button"
             onClick={() => setUpdaterOpen(true)}
-            className="w-full px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-950/10 text-[#52635B] hover:text-[#0F1F18] dark:bg-[#18181B] dark:hover:bg-white/[0.08] dark:border-white/10 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] flex items-center justify-center lg:justify-between gap-2 text-xs transition-colors"
-            title="Buscar actualizaciones en GitHub Releases"
+            className={`w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-center lg:justify-between gap-2 text-xs transition-colors ${
+              hayNuevaVersion
+                ? "bg-emerald-50 border-emerald-500/40 text-emerald-900 hover:bg-emerald-100 dark:bg-indigo-500/15 dark:border-indigo-400/40 dark:text-indigo-200 dark:hover:bg-indigo-500/25"
+                : "bg-white hover:bg-emerald-50 border-emerald-950/10 text-[#52635B] hover:text-[#0F1F18] dark:bg-[#18181B] dark:hover:bg-white/[0.08] dark:border-white/10 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+            }`}
+            title="Buscar e instalar actualizaciones desde GitHub Releases"
           >
             <span className="flex items-center gap-2 truncate">
               <DownloadCloud className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400 shrink-0" />
               {!sidebarCompacta && <span>Actualizar app</span>}
             </span>
-            {!sidebarCompacta && health && (
-              <span className="font-mono text-[10px] opacity-75 tabular-nums">
-                v{health.app_version}
-              </span>
-            )}
+            {!sidebarCompacta &&
+              (hayNuevaVersion ? (
+                <span className="px-1.5 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-emerald-600 text-white dark:bg-indigo-500 tabular-nums">
+                  v{updateCheck?.version_nueva}
+                </span>
+              ) : (
+                health && (
+                  <span className="font-mono text-[10px] opacity-75 tabular-nums">
+                    v{health.app_version}
+                  </span>
+                )
+              ))}
           </button>
         </div>
       </aside>
@@ -498,11 +563,32 @@ export function App() {
             <button
               type="button"
               onClick={() => setUpdaterOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-950/10 bg-white hover:bg-emerald-50/80 text-xs text-[#52635B] hover:text-[#0F1F18] shadow-xs dark:shadow-none dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] transition-colors"
-              title="Buscar actualización desde GitHub"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs shadow-xs dark:shadow-none transition-colors ${
+                hayNuevaVersion
+                  ? "border-emerald-500/50 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:border-indigo-400/50 dark:bg-indigo-500/20 dark:text-indigo-100 dark:hover:bg-indigo-500/30"
+                  : "border-emerald-950/10 bg-white hover:bg-emerald-50/80 text-[#52635B] hover:text-[#0F1F18] dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+              }`}
+              title={
+                hayNuevaVersion
+                  ? `Nueva versión v${updateCheck?.version_nueva} disponible en GitHub`
+                  : updaterConfigurado
+                    ? "Buscar e instalar actualización desde GitHub"
+                    : "Enlazar repositorio GitHub para actualizaciones"
+              }
             >
-              <DownloadCloud className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400" />
-              <span className="hidden md:inline">Actualizar</span>
+              <DownloadCloud className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400 shrink-0" />
+              <span className="hidden sm:inline">Actualizar</span>
+              {hayNuevaVersion && (
+                <span className="px-1.5 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-emerald-600 text-white dark:bg-indigo-500 tabular-nums">
+                  v{updateCheck?.version_nueva}
+                </span>
+              )}
+              {!hayNuevaVersion && !updaterConfigurado && (
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                  aria-hidden="true"
+                />
+              )}
             </button>
 
             <button
@@ -602,7 +688,16 @@ export function App() {
         }}
       />
 
-      <UpdaterModal open={updaterOpen} onClose={() => setUpdaterOpen(false)} />
+      <UpdaterModal
+        open={updaterOpen}
+        onClose={() => setUpdaterOpen(false)}
+        initialCheck={updateCheck}
+        onConfigChange={setUpdaterConfigurado}
+        onUpdateCheck={(res) => {
+          setUpdateCheck(res);
+          if (res) setUpdaterConfigurado(true);
+        }}
+      />
     </div>
   );
 }

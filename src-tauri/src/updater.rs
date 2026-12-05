@@ -58,6 +58,65 @@ fn leer_config_archivo(app: &tauri::AppHandle) -> AppResult<GithubUpdaterConfig>
     Ok(cfg)
 }
 
+fn leer_config_integrada(app: &tauri::AppHandle) -> GithubUpdaterConfig {
+    let Some(updater_val) = app.config().plugins.0.get("updater") else {
+        return GithubUpdaterConfig::default();
+    };
+    let pubkey = updater_val
+        .get("pubkey")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let repo = updater_val
+        .get("endpoints")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|v| v.as_str())
+        .and_then(extraer_repo_desde_endpoint)
+        .unwrap_or_default();
+
+    GithubUpdaterConfig {
+        github_repo: repo,
+        pubkey,
+    }
+}
+
+fn leer_config_efectiva(app: &tauri::AppHandle) -> AppResult<GithubUpdaterConfig> {
+    let archivo = leer_config_archivo(app)?;
+    if !archivo.github_repo.trim().is_empty() && !archivo.pubkey.trim().is_empty() {
+        return Ok(archivo);
+    }
+
+    let integrada = leer_config_integrada(app);
+    Ok(GithubUpdaterConfig {
+        github_repo: if archivo.github_repo.trim().is_empty() {
+            integrada.github_repo
+        } else {
+            archivo.github_repo
+        },
+        pubkey: if archivo.pubkey.trim().is_empty() {
+            integrada.pubkey
+        } else {
+            archivo.pubkey
+        },
+    })
+}
+
+pub fn extraer_repo_desde_endpoint(endpoint: &str) -> Option<String> {
+    let trimmed = endpoint.trim();
+    let without_proto = trimmed
+        .strip_prefix("https://github.com/")
+        .or_else(|| trimmed.strip_prefix("http://github.com/"))?;
+    let mut parts = without_proto.split('/').filter(|s| !s.is_empty());
+    let owner = parts.next()?;
+    let repo = parts.next()?.trim_end_matches(".git");
+    if owner.is_empty() || repo.is_empty() {
+        return None;
+    }
+    Some(format!("{owner}/{repo}"))
+}
+
 pub fn normalizar_github_repo(raw: &str) -> AppResult<String> {
     let trimmed = raw
         .trim()
@@ -81,7 +140,7 @@ fn endpoint_para_repo(repo: &str) -> String {
 
 #[tauri::command]
 pub fn obtener_config_actualizador(app: tauri::AppHandle) -> AppResult<UpdaterConfigResponse> {
-    let cfg = leer_config_archivo(&app)?;
+    let cfg = leer_config_efectiva(&app)?;
     let configurado = !cfg.github_repo.trim().is_empty() && !cfg.pubkey.trim().is_empty();
     let endpoint_url = if cfg.github_repo.trim().is_empty() {
         None
@@ -124,7 +183,7 @@ pub fn guardar_config_actualizador(
 }
 
 fn construir_updater(app: &tauri::AppHandle) -> AppResult<tauri_plugin_updater::Updater> {
-    let cfg = leer_config_archivo(app)?;
+    let cfg = leer_config_efectiva(app)?;
     if cfg.github_repo.trim().is_empty() || cfg.pubkey.trim().is_empty() {
         return Err(AppError::ReglaNegocio(
             "Configura primero tu repositorio de GitHub (usuario/repositorio) y clave pública (pubkey).".into(),
@@ -200,4 +259,30 @@ pub async fn instalar_actualizacion_github(app: tauri::AppHandle) -> AppResult<(
         .map_err(|e| AppError::Integridad(format!("Error descargando o instalando: {e}")))?;
 
     app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normaliza_y_extrae_repositorios_github() {
+        assert_eq!(
+            normalizar_github_repo("https://github.com/ArisDev/rh-prenomina.git").unwrap(),
+            "ArisDev/rh-prenomina"
+        );
+        assert_eq!(
+            normalizar_github_repo("ArisDev/rh-prenomina/").unwrap(),
+            "ArisDev/rh-prenomina"
+        );
+        assert!(normalizar_github_repo("solo-una-parte").is_err());
+
+        assert_eq!(
+            extraer_repo_desde_endpoint(
+                "https://github.com/ArisDev/rh-prenomina/releases/latest/download/latest.json"
+            ),
+            Some("ArisDev/rh-prenomina".to_string())
+        );
+        assert_eq!(extraer_repo_desde_endpoint(""), None);
+    }
 }
