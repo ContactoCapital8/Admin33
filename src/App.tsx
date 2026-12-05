@@ -2,12 +2,14 @@ import {
   Building2,
   Calculator,
   CalendarClock,
+  CalendarDays,
   Columns3,
   DownloadCloud,
   FileSpreadsheet,
   LayoutDashboard,
   Lock,
   Moon,
+  Palmtree,
   PanelLeftClose,
   PanelLeftOpen,
   Printer,
@@ -22,6 +24,7 @@ import { api } from "./api/nucleo";
 import { apiEtapa2 } from "./api/etapa2";
 import { apiEtapa5 } from "./api/etapa5";
 import { apiUpdater, type UpdateCheckResult } from "./api/updater";
+import { AgendaView } from "./components/AgendaView";
 import { AnaliticaReportesView } from "./components/AnaliticaReportesView";
 import { AuditorExcelView } from "./components/AuditorExcelView";
 import { DashboardView } from "./components/DashboardView";
@@ -34,6 +37,7 @@ import { SeguridadView } from "./components/SeguridadView";
 import { SucursalesView } from "./components/SucursalesView";
 import { TableroPersonalView } from "./components/TableroPersonalView";
 import { UpdaterModal } from "./components/UpdaterModal";
+import { VacacionesView } from "./components/VacacionesView";
 import { CommandPalette } from "./components/ui/CommandPalette";
 import { btnClass, inputClass, selectClass, StatusBadge } from "./components/ui/primitives";
 import { useTheme } from "./components/ui/ThemeContext";
@@ -45,6 +49,8 @@ import type { EmpleadoResumen, Sucursal, SystemHealth } from "./types/nucleo";
 export type ModuloActivo =
   | "DASHBOARD"
   | "TABLERO"
+  | "AGENDA"
+  | "VACACIONES"
   | "EMPLEADOS"
   | "SUCURSALES"
   | "INCIDENCIAS"
@@ -66,6 +72,8 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: "DASHBOARD", label: "Dashboard", shortcut: "Alt+1", grupo: "RESUMEN", icon: LayoutDashboard },
   { id: "TABLERO", label: "Tablero Personal", shortcut: "Alt+T", grupo: "CATÁLOGOS", icon: Columns3 },
+  { id: "AGENDA", label: "Agenda Dinámica", shortcut: "Alt+A", grupo: "OPERACIÓN", icon: CalendarDays },
+  { id: "VACACIONES", label: "Vacaciones", shortcut: "Alt+V", grupo: "OPERACIÓN", icon: Palmtree },
   { id: "EMPLEADOS", label: "Empleados", shortcut: "Alt+2", grupo: "CATÁLOGOS", icon: Users },
   { id: "SUCURSALES", label: "Sucursales", shortcut: "Alt+3", grupo: "CATÁLOGOS", icon: Building2 },
   { id: "INCIDENCIAS", label: "Incidencias", shortcut: "Alt+4", grupo: "OPERACIÓN", icon: CalendarClock },
@@ -85,6 +93,14 @@ const TITULOS: Record<ModuloActivo, { titulo: string; subtitulo: string }> = {
   TABLERO: {
     titulo: "Tablero Visual de Distribución de Personal",
     subtitulo: "Asigna coberturas temporales o movimientos permanentes por sucursal sin perder historial",
+  },
+  AGENDA: {
+    titulo: "Agenda Dinámica Operativa",
+    subtitulo: "Planifica movimientos, coberturas, tareas de RH y recordatorios con reprogramación directa",
+  },
+  VACACIONES: {
+    titulo: "Planificación de Vacaciones y Saldos LFT",
+    subtitulo: "Control de antigüedad, traslapes por sucursal, línea de tiempo y envío a Pre-nómina",
   },
   EMPLEADOS: {
     titulo: "Empleados, Salarios y Trayectoria",
@@ -222,6 +238,8 @@ export function App() {
       const map: Record<string, ModuloActivo> = {
         "1": "DASHBOARD",
         t: "TABLERO",
+        a: "AGENDA",
+        v: "VACACIONES",
         "2": "EMPLEADOS",
         "3": "SUCURSALES",
         "4": "INCIDENCIAS",
@@ -638,6 +656,30 @@ export function App() {
                 setFocusFichaTab("TRAYECTORIA");
                 setModulo("EMPLEADOS");
               }}
+            />
+          )}
+          {modulo === "AGENDA" && (
+            <AgendaView
+              sucursales={sucursales}
+              empleados={empleadosGlobal}
+              soloLectura={sesion?.usuario?.rol === "CONSULTA"}
+              onIrATablero={() => setModulo("TABLERO")}
+              onIrAVacaciones={() => setModulo("VACACIONES")}
+              onDataChanged={() => void cargarDatosShell()}
+            />
+          )}
+          {modulo === "VACACIONES" && (
+            <VacacionesView
+              sucursales={sucursales}
+              empleados={empleadosGlobal}
+              periodos={periodos}
+              soloLectura={sesion?.usuario?.rol === "CONSULTA"}
+              onVerExpediente={(eid) => {
+                setFocusEmpleadoId(eid);
+                setFocusFichaTab("TRAYECTORIA");
+                setModulo("EMPLEADOS");
+              }}
+              onDataChanged={() => void cargarDatosShell()}
             />
           )}
           {modulo === "EMPLEADOS" && (

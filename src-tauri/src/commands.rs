@@ -3,6 +3,14 @@ use std::path::PathBuf;
 use tauri::{Manager, State};
 
 use crate::db::DbManager;
+use crate::domain::agenda::{
+    actualizar_estado_o_fecha_agenda as domain_actualizar_estado_o_fecha_agenda,
+    ejecutar_movimiento_desde_agenda as domain_ejecutar_movimiento_desde_agenda,
+    eliminar_evento_agenda as domain_eliminar_evento_agenda,
+    guardar_evento_agenda as domain_guardar_evento_agenda,
+    obtener_agenda_rango as domain_obtener_agenda_rango, AgendaEvento, AgendaResumenRango,
+    GuardarEventoAgendaInput,
+};
 use crate::domain::analitica::{
     obtener_tablero_analitica as domain_obtener_tablero_analitica, TableroAnalitica,
 };
@@ -116,6 +124,15 @@ use crate::domain::sucursales::{
     actualizar_sucursal as domain_actualizar_sucursal, crear_sucursal as domain_crear_sucursal,
     listar_sucursales as domain_listar_sucursales, ActualizarSucursalInput, CrearSucursalInput,
     Sucursal,
+};
+use crate::domain::vacaciones::{
+    actualizar_estado_vacaciones as domain_actualizar_estado_vacaciones,
+    obtener_planificacion_vacaciones as domain_obtener_planificacion_vacaciones,
+    programar_vacaciones as domain_programar_vacaciones,
+    reprogramar_vacaciones as domain_reprogramar_vacaciones,
+    sincronizar_vacaciones_a_periodo as domain_sincronizar_vacaciones_a_periodo,
+    ProgramarVacacionesInput, ReprogramarVacacionesInput, TableroVacacionesResumen,
+    VacacionPlanDetalle,
 };
 use crate::error::{AppError, AppResult};
 
@@ -1081,5 +1098,139 @@ pub fn eliminar_acontecimiento_manual(
     db.with_conn(|conn| {
         let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
         domain_eliminar_acontecimiento_manual(conn, acontecimiento_id, &motivo, &actor)
+    })
+}
+
+// ============================================================================
+// Etapa 8: Agenda Dinámica Operativa y Planificación de Vacaciones
+// ============================================================================
+
+#[tauri::command]
+pub fn obtener_agenda_rango(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    fecha_desde: String,
+    fecha_hasta: String,
+    sucursal_id: Option<i64>,
+    empleado_id: Option<i64>,
+) -> AppResult<AgendaResumenRango> {
+    db.with_conn(|conn| {
+        exigir_lectura(conn, &sesion)?;
+        domain_obtener_agenda_rango(conn, &fecha_desde, &fecha_hasta, sucursal_id, empleado_id)
+    })
+}
+
+#[tauri::command]
+pub fn guardar_evento_agenda(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: GuardarEventoAgendaInput,
+) -> AppResult<AgendaEvento> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_guardar_evento_agenda(conn, input, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn actualizar_estado_o_fecha_agenda(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    id: i64,
+    fecha_inicio: Option<String>,
+    fecha_fin: Option<String>,
+    estado: Option<String>,
+) -> AppResult<AgendaEvento> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_actualizar_estado_o_fecha_agenda(conn, id, fecha_inicio, fecha_fin, estado, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn eliminar_evento_agenda(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    id: i64,
+) -> AppResult<()> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_eliminar_evento_agenda(conn, id, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn ejecutar_movimiento_desde_agenda(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    evento_id: i64,
+) -> AppResult<AgendaEvento> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_ejecutar_movimiento_desde_agenda(conn, evento_id, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn obtener_planificacion_vacaciones(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    anio: Option<i32>,
+    sucursal_id: Option<i64>,
+) -> AppResult<TableroVacacionesResumen> {
+    db.with_conn(|conn| {
+        exigir_lectura(conn, &sesion)?;
+        domain_obtener_planificacion_vacaciones(conn, anio, sucursal_id)
+    })
+}
+
+#[tauri::command]
+pub fn programar_vacaciones(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: ProgramarVacacionesInput,
+) -> AppResult<VacacionPlanDetalle> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_programar_vacaciones(conn, input, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn actualizar_estado_vacaciones(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    id: i64,
+    nuevo_estado: String,
+    motivo: String,
+) -> AppResult<VacacionPlanDetalle> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_actualizar_estado_vacaciones(conn, id, &nuevo_estado, &motivo, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn reprogramar_vacaciones(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: ReprogramarVacacionesInput,
+) -> AppResult<VacacionPlanDetalle> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_reprogramar_vacaciones(conn, input, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn sincronizar_vacaciones_a_periodo(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    vacacion_id: i64,
+    periodo_id: i64,
+) -> AppResult<VacacionPlanDetalle> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_sincronizar_vacaciones_a_periodo(conn, vacacion_id, periodo_id, &actor)
     })
 }

@@ -271,6 +271,7 @@ pub fn obtener_tablero_distribucion(
 
     // 3. Detectar restricciones operativas neutras (sin exponer contenido médico/conflicto)
     // Si tiene INCAPACIDAD, VACACIONES, FALTA o PERMISO_SIN_GOCE exactamente en `fecha_referencia`
+    // o vacaciones planificadas vigentes (`vacaciones_plan`) en ese rango de fechas.
     let mut restriccion_por_emp: HashMap<i64, String> = HashMap::new();
     {
         let mut inc_stmt = conn.prepare(
@@ -291,6 +292,28 @@ pub fn obtener_tablero_distribucion(
                     "Con incidencia operativa / no disponible".to_string()
                 }
                 _ => "No disponible".to_string(),
+            });
+        }
+
+        let mut vac_stmt = conn.prepare(
+            "SELECT empleado_id, estado
+             FROM vacaciones_plan
+             WHERE estado IN ('PROGRAMADA', 'APROBADA', 'EN_CURSO')
+               AND fecha_inicio <= ?1
+               AND fecha_fin >= ?1
+             ORDER BY id DESC",
+        )?;
+        let vac_rows = vac_stmt.query_map(params![fecha_ref], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })?;
+        for vr in vac_rows {
+            let (eid, est) = vr?;
+            restriccion_por_emp.entry(eid).or_insert_with(|| {
+                if est == "EN_CURSO" {
+                    "De vacaciones".to_string()
+                } else {
+                    "Vacaciones programadas".to_string()
+                }
             });
         }
     }

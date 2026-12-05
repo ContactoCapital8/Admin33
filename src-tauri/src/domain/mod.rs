@@ -1,4 +1,5 @@
-﻿pub mod analitica;
+﻿pub mod agenda;
+pub mod analitica;
 pub mod audit;
 pub mod conciliacion;
 pub mod empleados;
@@ -17,6 +18,7 @@ pub mod reportes;
 pub mod salarios;
 pub mod seguridad;
 pub mod sucursales;
+pub mod vacaciones;
 
 use chrono::NaiveDate;
 
@@ -2265,6 +2267,288 @@ mod tests {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
             assert_eq!(rec_cerrado, (suc_norte.id, 1));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn etapa_8_agenda_dinamica_y_planificacion_vacaciones() {
+        use crate::domain::agenda::{
+            actualizar_estado_o_fecha_agenda, ejecutar_movimiento_desde_agenda,
+            guardar_evento_agenda, obtener_agenda_rango, GuardarEventoAgendaInput,
+        };
+        use crate::domain::periodos::{crear_periodo, CrearPeriodoInput};
+        use crate::domain::personal_tablero::obtener_tablero_distribucion;
+        use crate::domain::vacaciones::{
+            actualizar_estado_vacaciones, dias_lft_por_antiguedad,
+            obtener_planificacion_vacaciones, programar_vacaciones, reprogramar_vacaciones,
+            sincronizar_vacaciones_a_periodo, ProgramarVacacionesInput,
+            ReprogramarVacacionesInput,
+        };
+
+        assert_eq!(dias_lft_por_antiguedad(1), 12);
+        assert_eq!(dias_lft_por_antiguedad(2), 14);
+        assert_eq!(dias_lft_por_antiguedad(5), 20);
+        assert_eq!(dias_lft_por_antiguedad(6), 22);
+        assert_eq!(dias_lft_por_antiguedad(11), 24);
+
+        let tmp = TempDir::new().unwrap();
+        let (db, _) = DbManager::initialize_at(tmp.path()).unwrap();
+
+        db.with_conn(|conn| {
+            let suc_a = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "SUC-A".into(),
+                    nombre: "Sucursal Centro".into(),
+                    direccion: "Av 1".into(),
+                },
+            )?;
+            let suc_b = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "SUC-B".into(),
+                    nombre: "Sucursal Sur".into(),
+                    direccion: "Av 2".into(),
+                },
+            )?;
+
+            let emp1 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-801".into(),
+                    nombre_completo: "Ana Mendoza".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc_a.id,
+                    patron: "CESAR".into(),
+                    puesto: "Cajera".into(),
+                    fecha_ingreso: "2024-06-15".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 250_000,
+                    sueldo_diario_centavos: None,
+                    dias_periodo_referencia: Some(7),
+                },
+            )?;
+
+            let emp2 = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-802".into(),
+                    nombre_completo: "Luis Ramírez".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc_a.id,
+                    patron: "ROCIO".into(),
+                    puesto: "Almacenista".into(),
+                    fecha_ingreso: "2021-01-10".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 260_000,
+                    sueldo_diario_centavos: None,
+                    dias_periodo_referencia: Some(7),
+                },
+            )?;
+
+            // 1. Planificar un movimiento temporal en Agenda y reprogramar por Drag & Drop
+            let ev_mov = guardar_evento_agenda(
+                conn,
+                GuardarEventoAgendaInput {
+                    id: None,
+                    titulo: "Apoyo inventario Sucursal Sur".into(),
+                    descripcion: "Cubrir cierre de mes".into(),
+                    categoria: "MOVIMIENTO".into(),
+                    prioridad: "ALTA".into(),
+                    fecha_inicio: "2026-06-10".into(),
+                    fecha_fin: Some("2026-06-12".into()),
+                    hora_inicio: None,
+                    hora_fin: None,
+                    todo_el_dia: true,
+                    estado: "PENDIENTE".into(),
+                    empleado_id: Some(emp1.empleado.id),
+                    sucursal_id: Some(suc_a.id),
+                    sucursal_destino_id: Some(suc_b.id),
+                    tipo_movimiento_plan: Some("COBERTURA_TEMPORAL".into()),
+                    color: "amber".into(),
+                    notas: "Confirmar viáticos".into(),
+                },
+                "admin",
+            )?;
+
+            // Reprogramar fecha de inicio conservando duración (2 días -> 14 al 16)
+            let ev_reprog = actualizar_estado_o_fecha_agenda(
+                conn,
+                ev_mov.id,
+                Some("2026-06-14".into()),
+                None,
+                Some("EN_PROGRESO".into()),
+                "admin",
+            )?;
+            assert_eq!(ev_reprog.fecha_inicio, "2026-06-14");
+            assert_eq!(ev_reprog.fecha_fin, "2026-06-16");
+            assert_eq!(ev_reprog.estado, "EN_PROGRESO");
+
+            // Aplicar movimiento planificado desde la Agenda hacia el Tablero Personal
+            let ev_ejec = ejecutar_movimiento_desde_agenda(conn, ev_mov.id, "admin")?;
+            assert_eq!(ev_ejec.estado, "COMPLETADA");
+            assert_eq!(
+                ev_ejec.movimiento_ejecutado_tabla.as_deref(),
+                Some("coberturas_sucursal")
+            );
+
+            // El empleado mantiene adscripción en Sucursal Centro pero aparece cubriendo en Sur el 2026-06-15
+            let tab_cov = obtener_tablero_distribucion(conn, Some("2026-06-15"))?;
+            let col_sur = tab_cov
+                .sucursales
+                .iter()
+                .find(|s| s.id == suc_b.id)
+                .unwrap();
+            assert!(col_sur
+                .tarjetas
+                .iter()
+                .any(|t| t.id == emp1.empleado.id && t.es_cobertura_externa));
+
+            // 2. Planificar vacaciones + detección de traslapes en sucursal + sincronización nómina
+            let vac1 = programar_vacaciones(
+                conn,
+                ProgramarVacacionesInput {
+                    empleado_id: emp1.empleado.id,
+                    fecha_inicio: "2026-07-01".into(),
+                    fecha_fin: "2026-07-06".into(),
+                    dias_solicitados: 5,
+                    prima_vacacional_incluida: true,
+                    aprobar_inmediato: true,
+                    cubierto_por_empleado_id: Some(emp2.empleado.id),
+                    motivo: "Vacaciones de verano".into(),
+                    observaciones: "".into(),
+                },
+                "admin",
+            )?;
+            assert_eq!(vac1.estado, "APROBADA");
+
+            // Empalmar mismo empleado debe fallar
+            assert!(programar_vacaciones(
+                conn,
+                ProgramarVacacionesInput {
+                    empleado_id: emp1.empleado.id,
+                    fecha_inicio: "2026-07-04".into(),
+                    fecha_fin: "2026-07-08".into(),
+                    dias_solicitados: 4,
+                    prima_vacacional_incluida: false,
+                    aprobar_inmediato: false,
+                    cubierto_por_empleado_id: None,
+                    motivo: "Choque".into(),
+                    observaciones: "".into(),
+                },
+                "admin",
+            )
+            .is_err());
+
+            // Otro empleado de la misma sucursal en las mismas fechas sí se registra, pero marca traslape
+            let vac2 = programar_vacaciones(
+                conn,
+                ProgramarVacacionesInput {
+                    empleado_id: emp2.empleado.id,
+                    fecha_inicio: "2026-07-03".into(),
+                    fecha_fin: "2026-07-07".into(),
+                    dias_solicitados: 4,
+                    prima_vacacional_incluida: false,
+                    aprobar_inmediato: false,
+                    cubierto_por_empleado_id: None,
+                    motivo: "Descanso".into(),
+                    observaciones: "".into(),
+                },
+                "admin",
+            )?;
+
+            let vac2_reprog = reprogramar_vacaciones(
+                conn,
+                ReprogramarVacacionesInput {
+                    id: vac2.id,
+                    fecha_inicio: "2026-07-05".into(),
+                    fecha_fin: "2026-07-09".into(),
+                    dias_solicitados: 4,
+                    cubierto_por_empleado_id: None,
+                    observaciones: "Ajuste de fechas".into(),
+                },
+                "admin",
+            )?;
+            assert_eq!(vac2_reprog.fecha_inicio, "2026-07-05");
+
+            let plan_2026 = obtener_planificacion_vacaciones(conn, Some(2026), Some(suc_a.id))?;
+            assert_eq!(plan_2026.traslapes_sucursal_count, 2);
+            let saldo_ana = plan_2026
+                .saldos
+                .iter()
+                .find(|s| s.empleado_id == emp1.empleado.id)
+                .unwrap();
+            assert_eq!(saldo_ana.anios_antiguedad, 2);
+            assert_eq!(saldo_ana.dias_derecho_lft, 14);
+            assert_eq!(saldo_ana.dias_programados, 5);
+            assert_eq!(saldo_ana.dias_disponibles, 9);
+
+            // Tablero Personal refleja vacaciones planificadas el 2026-07-02
+            let tab_vac = obtener_tablero_distribucion(conn, Some("2026-07-02"))?;
+            let col_centro = tab_vac
+                .sucursales
+                .iter()
+                .find(|s| s.id == suc_a.id)
+                .unwrap();
+            let tarjeta_ana = col_centro
+                .tarjetas
+                .iter()
+                .find(|t| t.id == emp1.empleado.id)
+                .unwrap();
+            assert!(tarjeta_ana.tiene_restriccion);
+            assert_eq!(tarjeta_ana.situacion_operativa, "NO_DISPONIBLE");
+            assert_eq!(tarjeta_ana.motivo_situacion_corto, "Vacaciones programadas");
+
+            // Sincronizar vacación aprobada hacia Pre-nómina
+            let periodo = crear_periodo(
+                conn,
+                CrearPeriodoInput {
+                    codigo: "2026-S27".into(),
+                    nombre: "Semana 27 Jul".into(),
+                    tipo_periodo: "SEMANAL".into(),
+                    fecha_inicio: "2026-07-01".into(),
+                    fecha_fin: "2026-07-07".into(),
+                    fecha_pago: "2026-07-08".into(),
+                    dias_periodo: 7,
+                },
+            )?;
+            let vac1_sync = sincronizar_vacaciones_a_periodo(conn, vac1.id, periodo.id, "admin")?;
+            assert!(vac1_sync.incidencia_sincronizada_id.is_some());
+
+            // Agenda unificada de junio 2026 incluye movimiento ejecutado + cobertura + aniversario de Ana (2024-06-15 -> 2 años en 2026-06-15)
+            let agenda_jun = obtener_agenda_rango(conn, "2026-06-01", "2026-06-30", None, None)?;
+            assert!(agenda_jun.items.iter().any(|i| i.fuente == "AGENDA_MANUAL"));
+            assert!(agenda_jun.items.iter().any(|i| i.fuente == "COBERTURA"));
+            assert!(agenda_jun.items.iter().any(|i| i.fuente == "ANIVERSARIO"));
+
+            // Cancelar vac2 requiere motivo y limpia evento automático
+            let vac2_canc = actualizar_estado_vacaciones(
+                conn,
+                vac2.id,
+                "CANCELADA",
+                "Cambio operativo",
+                "admin",
+            )?;
+            assert_eq!(vac2_canc.estado, "CANCELADA");
+
             Ok(())
         })
         .unwrap();
