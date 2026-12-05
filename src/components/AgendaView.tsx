@@ -202,8 +202,18 @@ export function AgendaView({
   const [resumen, setResumen] = useState<AgendaResumenRango | null>(null);
   const [cargando, setCargando] = useState(false);
 
-  // Drag & Drop entre días
-  const [dragEventoId, setDragEventoId] = useState<number | null>(null);
+  // Drag & Drop entre días (Pointer Events para compatibilidad total en WebView2)
+  const [dragAgenda, setDragAgenda] = useState<{
+    id: number;
+    titulo: string;
+    color: string;
+    fechaOrigen: string;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    active: boolean;
+  } | null>(null);
   const [dropTargetDia, setDropTargetDia] = useState<string | null>(null);
 
   // Modal de creación / edición
@@ -440,21 +450,67 @@ export function AgendaView({
     }
   };
 
-  const handleDropEnDia = async (fechaDestino: string) => {
-    setDropTargetDia(null);
-    if (soloLectura || dragEventoId === null) return;
-    const eventoId = dragEventoId;
-    setDragEventoId(null);
-    try {
-      await apiEtapa8.actualizarEstadoOFechaAgenda(eventoId, fechaDestino, null, null);
-      setFechaSeleccionada(fechaDestino);
-      notifySuccess(`Evento reprogramado al ${fechaDestino}.`);
-      await cargarAgenda();
-      onDataChanged?.();
-    } catch (err) {
-      notifyError(err);
+  const handleDropEnDia = useCallback(
+    async (eventoId: number, fechaDestino: string) => {
+      if (soloLectura) return;
+      try {
+        await apiEtapa8.actualizarEstadoOFechaAgenda(eventoId, fechaDestino, null, null);
+        setFechaSeleccionada(fechaDestino);
+        notifySuccess(`Evento reprogramado al ${fechaDestino}.`);
+        await cargarAgenda();
+        onDataChanged?.();
+      } catch (err) {
+        notifyError(err);
+      }
+    },
+    [soloLectura, cargarAgenda, notifyError, notifySuccess, onDataChanged]
+  );
+
+  const detectarFechaBajoPuntero = (clientX: number, clientY: number): string | null => {
+    const elems = document.elementsFromPoint(clientX, clientY);
+    for (const el of elems) {
+      const cell = (el as HTMLElement).closest?.("[data-drop-agenda-fecha]") as HTMLElement | null;
+      if (cell?.dataset.dropAgendaFecha) {
+        return cell.dataset.dropAgendaFecha;
+      }
     }
+    return null;
   };
+
+  useEffect(() => {
+    if (!dragAgenda) return;
+    const onMove = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - dragAgenda.startX, e.clientY - dragAgenda.startY);
+      const active = dragAgenda.active || dist >= 6;
+      setDragAgenda((prev) =>
+        prev ? { ...prev, x: e.clientX, y: e.clientY, active } : null
+      );
+      if (active) {
+        setDropTargetDia(detectarFechaBajoPuntero(e.clientX, e.clientY));
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - dragAgenda.startX, e.clientY - dragAgenda.startY);
+      const wasActive = dragAgenda.active || dist >= 6;
+      const { id, fechaOrigen } = dragAgenda;
+      setDragAgenda(null);
+      setDropTargetDia(null);
+      if (wasActive) {
+        const dest = detectarFechaBajoPuntero(e.clientX, e.clientY);
+        if (dest && dest !== fechaOrigen) {
+          void handleDropEnDia(id, dest);
+        }
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [dragAgenda, handleDropEnDia]);
 
   const handleEliminar = async () => {
     if (confirmEliminarId === null) return;
@@ -723,20 +779,8 @@ export function AgendaView({
                   return (
                     <div
                       key={celda.fecha}
+                      data-drop-agenda-fecha={celda.fecha}
                       onClick={() => setFechaSeleccionada(celda.fecha)}
-                      onDragOver={(e) => {
-                        if (!soloLectura && dragEventoId !== null) {
-                          e.preventDefault();
-                          setDropTargetDia(celda.fecha);
-                        }
-                      }}
-                      onDragLeave={() => {
-                        if (dropTargetDia === celda.fecha) setDropTargetDia(null);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        void handleDropEnDia(celda.fecha);
-                      }}
                       className={`min-h-[104px] p-1.5 border-r border-b border-emerald-950/8 dark:border-white/[0.06] cursor-pointer transition-colors flex flex-col gap-1 ${
                         !celda.enMes
                           ? "bg-emerald-950/[0.02] dark:bg-black/20 opacity-60"
@@ -780,18 +824,25 @@ export function AgendaView({
                         {items.slice(0, 3).map((it) => (
                           <div
                             key={`${celda.fecha}:${it.clave}`}
-                            draggable={!soloLectura && it.editable}
-                            onDragStart={(e) => {
-                              if (!it.editable || !it.fuente_id) return;
+                            onPointerDown={(e) => {
+                              if (soloLectura || !it.editable || !it.fuente_id || e.button !== 0) {
+                                return;
+                              }
                               e.stopPropagation();
-                              setDragEventoId(it.fuente_id);
-                            }}
-                            onDragEnd={() => {
-                              setDragEventoId(null);
-                              setDropTargetDia(null);
+                              setDragAgenda({
+                                id: it.fuente_id,
+                                titulo: it.titulo,
+                                color: it.color,
+                                fechaOrigen: it.fecha_inicio,
+                                startX: e.clientX,
+                                startY: e.clientY,
+                                x: e.clientX,
+                                y: e.clientY,
+                                active: false,
+                              });
                             }}
                             title={`${it.titulo}${it.editable ? " (arrastra para mover de día)" : ""}`}
-                            className={`px-1.5 py-0.5 rounded border text-[10px] truncate ${chipColorClass(
+                            className={`px-1.5 py-0.5 rounded border text-[10px] truncate select-none touch-none ${chipColorClass(
                               it.color
                             )} ${it.estado === "COMPLETADA" ? "line-through opacity-65" : ""} ${
                               !soloLectura && it.editable ? "cursor-grab active:cursor-grabbing" : ""
@@ -827,17 +878,8 @@ export function AgendaView({
                 return (
                   <div
                     key={dia}
+                    data-drop-agenda-fecha={dia}
                     onClick={() => setFechaSeleccionada(dia)}
-                    onDragOver={(e) => {
-                      if (!soloLectura && dragEventoId !== null) {
-                        e.preventDefault();
-                        setDropTargetDia(dia);
-                      }
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      void handleDropEnDia(dia);
-                    }}
                     className={cardClass(
                       `p-2.5 min-h-[260px] flex flex-col gap-2 cursor-pointer ${
                         sel ? "ring-2 ring-emerald-500 dark:ring-indigo-500" : ""
@@ -880,13 +922,28 @@ export function AgendaView({
                         items.map((it) => (
                           <div
                             key={`${dia}:${it.clave}`}
-                            draggable={!soloLectura && it.editable}
-                            onDragStart={() => {
-                              if (it.editable && it.fuente_id) setDragEventoId(it.fuente_id);
+                            onPointerDown={(e) => {
+                              if (soloLectura || !it.editable || !it.fuente_id || e.button !== 0) {
+                                return;
+                              }
+                              e.stopPropagation();
+                              setDragAgenda({
+                                id: it.fuente_id,
+                                titulo: it.titulo,
+                                color: it.color,
+                                fechaOrigen: it.fecha_inicio,
+                                startX: e.clientX,
+                                startY: e.clientY,
+                                x: e.clientX,
+                                y: e.clientY,
+                                active: false,
+                              });
                             }}
-                            className={`p-1.5 rounded border text-[11px] space-y-0.5 ${chipColorClass(
+                            className={`p-1.5 rounded border text-[11px] space-y-0.5 select-none touch-none ${chipColorClass(
                               it.color
-                            )}`}
+                            )} ${
+                              !soloLectura && it.editable ? "cursor-grab active:cursor-grabbing" : ""
+                            }`}
                           >
                             <div className="font-medium leading-tight">{it.titulo}</div>
                             {!it.todo_el_dia && it.hora_inicio && (
@@ -1472,6 +1529,20 @@ export function AgendaView({
         onCancel={() => setConfirmEjecutarItem(null)}
         onConfirm={() => void handleEjecutarMovimiento()}
       />
+
+      {dragAgenda?.active && (
+        <div
+          className={`fixed pointer-events-none z-50 max-w-[220px] px-2.5 py-1.5 rounded-md border shadow-xl text-xs font-medium truncate ${chipColorClass(
+            dragAgenda.color
+          )}`}
+          style={{
+            left: dragAgenda.x + 12,
+            top: dragAgenda.y + 12,
+          }}
+        >
+          {dragAgenda.titulo}
+        </div>
+      )}
     </div>
   );
 }

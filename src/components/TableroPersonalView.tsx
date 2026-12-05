@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRightLeft,
@@ -78,9 +78,17 @@ export function TableroPersonalView({
   const [filtroSituacion, setFiltroSituacion] = useState<string>("ACTIVOS_OPERATIVOS");
   const [busqueda, setBusqueda] = useState("");
 
-  // Drag & Drop y operación pendiente (preview antes de confirmar)
-  const [draggingEmpId, setDraggingEmpId] = useState<number | null>(null);
+  // Drag & Drop (basado en Pointer Events para compatibilidad 100% con WebView2) y operación pendiente
+  const [dragState, setDragState] = useState<{
+    emp: EmpleadoTarjetaTablero;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    active: boolean;
+  } | null>(null);
   const [dragOverSucId, setDragOverSucId] = useState<number | null>(null);
+  const justDraggedRef = useRef(false);
   const [operacionPendiente, setOperacionPendiente] = useState<OperacionPendiente | null>(null);
 
   // Formulario de confirmación de movimiento
@@ -167,54 +175,93 @@ export function TableroPersonalView({
       }));
   }, [tablero, filtroSucursal, cumpleFiltrosTarjeta]);
 
-  const prepararOperacionDestino = (
-    emp: EmpleadoTarjetaTablero,
-    destId: number,
-    destNombre: string
-  ) => {
-    if (soloLectura) {
-      notifyError("Tu rol CONSULTA no tiene permisos para mover o asignar coberturas de personal.");
-      return;
-    }
-    if (emp.estado_empleado === "BAJA") {
-      notifyError("No se puede mover ni asignar cobertura a un empleado dado de BAJA.");
-      return;
-    }
-    if (emp.sucursal_adscripcion_id === destId && !emp.es_cobertura_externa) {
-      return;
-    }
-    setTipoMovimiento(
-      emp.sucursal_adscripcion_id === destId ? "PERMANENTE" : "COBERTURA"
-    );
-    setFechaInicio(fechaRef || hoyIso());
-    setFechaFin(fechaRef || hoyIso());
-    setPuestoNuevo(emp.puesto);
-    setPatronNuevo(emp.patron);
-    setMotivoMov("");
-    setObsMov("");
-    setOperacionPendiente({
-      empleado: emp,
-      sucursalDestinoId: destId,
-      sucursalDestinoNombre: destNombre,
-    });
-  };
+  const prepararOperacionDestino = useCallback(
+    (emp: EmpleadoTarjetaTablero, destId: number, destNombre: string) => {
+      if (soloLectura) {
+        notifyError(
+          "Tu rol CONSULTA no tiene permisos para mover o asignar coberturas de personal."
+        );
+        return;
+      }
+      if (emp.estado_empleado === "BAJA") {
+        notifyError("No se puede mover ni asignar cobertura a un empleado dado de BAJA.");
+        return;
+      }
+      if (emp.sucursal_adscripcion_id === destId && !emp.es_cobertura_externa) {
+        return;
+      }
+      setTipoMovimiento(
+        emp.sucursal_adscripcion_id === destId ? "PERMANENTE" : "COBERTURA"
+      );
+      setFechaInicio(fechaRef || hoyIso());
+      setFechaFin(fechaRef || hoyIso());
+      setPuestoNuevo(emp.puesto);
+      setPatronNuevo(emp.patron);
+      setMotivoMov("");
+      setObsMov("");
+      setOperacionPendiente({
+        empleado: emp,
+        sucursalDestinoId: destId,
+        sucursalDestinoNombre: destNombre,
+      });
+    },
+    [soloLectura, notifyError, fechaRef]
+  );
 
-  const handleDropSucursal = (destId: number, destNombre: string) => {
-    setDragOverSucId(null);
-    if (draggingEmpId === null || !tablero) return;
-    let empFound: EmpleadoTarjetaTablero | null = null;
-    for (const col of tablero.sucursales) {
-      const hit = col.tarjetas.find((t) => t.id === draggingEmpId);
-      if (hit) {
-        empFound = hit;
-        break;
+  const detectarSucursalBajoPuntero = (clientX: number, clientY: number) => {
+    const elems = document.elementsFromPoint(clientX, clientY);
+    for (const el of elems) {
+      const colEl = (el as HTMLElement).closest?.("[data-drop-sucursal-id]") as HTMLElement | null;
+      if (colEl) {
+        const sid = Number(colEl.dataset.dropSucursalId);
+        const sname = colEl.dataset.dropSucursalNombre ?? "";
+        if (!Number.isNaN(sid)) {
+          return { id: sid, nombre: sname };
+        }
       }
     }
-    setDraggingEmpId(null);
-    if (empFound) {
-      prepararOperacionDestino(empFound, destId, destNombre);
-    }
+    return null;
   };
+
+  useEffect(() => {
+    if (!dragState) return;
+    const onMove = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+      const active = dragState.active || dist >= 6;
+      setDragState((prev) =>
+        prev ? { ...prev, x: e.clientX, y: e.clientY, active } : null
+      );
+      if (active) {
+        const hit = detectarSucursalBajoPuntero(e.clientX, e.clientY);
+        setDragOverSucId(hit ? hit.id : null);
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+      const wasActive = dragState.active || dist >= 6;
+      const emp = dragState.emp;
+      setDragState(null);
+      setDragOverSucId(null);
+      if (wasActive) {
+        justDraggedRef.current = true;
+        window.setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 80);
+        const hit = detectarSucursalBajoPuntero(e.clientX, e.clientY);
+        if (hit) {
+          prepararOperacionDestino(emp, hit.id, hit.nombre);
+        }
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [dragState, prepararOperacionDestino]);
 
   const handleConfirmarMovimiento = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -455,18 +502,8 @@ export function TableroPersonalView({
             return (
               <div
                 key={col.id}
-                onDragOver={(e) => {
-                  if (soloLectura) return;
-                  e.preventDefault();
-                  if (dragOverSucId !== col.id) setDragOverSucId(col.id);
-                }}
-                onDragLeave={() => {
-                  if (dragOverSucId === col.id) setDragOverSucId(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  handleDropSucursal(col.id, col.nombre);
-                }}
+                data-drop-sucursal-id={col.id}
+                data-drop-sucursal-nombre={col.nombre}
                 className={`w-[320px] shrink-0 rounded-xl border transition-all flex flex-col max-h-[72vh] ${
                   isOver
                     ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-50/70 dark:border-indigo-400 dark:ring-indigo-500/30 dark:bg-indigo-500/10"
@@ -534,23 +571,35 @@ export function TableroPersonalView({
                   ) : (
                     col.tarjetasVisibles.map((t) => {
                       const canDrag = !soloLectura && t.estado_empleado === "ACTIVO";
+                      const isDraggingThis = Boolean(dragState?.active && dragState.emp.id === t.id);
                       return (
                         <div
                           key={t.id}
-                          draggable={canDrag}
-                          onDragStart={() => {
-                            if (canDrag) setDraggingEmpId(t.id);
+                          onPointerDown={(e) => {
+                            if (!canDrag || e.button !== 0) return;
+                            if ((e.target as HTMLElement).closest("button, a, input, select")) {
+                              return;
+                            }
+                            setDragState({
+                              emp: t,
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              x: e.clientX,
+                              y: e.clientY,
+                              active: false,
+                            });
                           }}
-                          onDragEnd={() => {
-                            setDraggingEmpId(null);
-                            setDragOverSucId(null);
+                          onClick={() => {
+                            if (justDraggedRef.current) return;
+                            setTarjetaInspeccion(t);
                           }}
-                          onClick={() => setTarjetaInspeccion(t)}
-                          className={`rounded-lg border p-3 space-y-2 cursor-pointer transition select-none ${
+                          className={`rounded-lg border p-3 space-y-2 transition select-none touch-none ${
+                            canDrag ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
+                          } ${
                             t.es_cobertura_externa
                               ? "border-teal-500/35 bg-teal-50/70 hover:border-teal-500/60 dark:border-indigo-500/40 dark:bg-indigo-500/10"
                               : "border-emerald-950/10 bg-white hover:border-emerald-500/40 dark:border-white/10 dark:bg-[#18181B]/70 dark:hover:border-white/25"
-                          } ${draggingEmpId === t.id ? "opacity-50 scale-[0.98]" : ""}`}
+                          } ${isDraggingThis ? "opacity-40 scale-[0.98]" : ""}`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -1041,6 +1090,31 @@ export function TableroPersonalView({
         onCancel={() => setCerrarCobTarget(null)}
         onConfirm={(motivo) => void ejecutarCerrarCobertura(motivo)}
       />
+
+      {dragState?.active && (
+        <div
+          className="fixed pointer-events-none z-50 w-[280px] rounded-lg border-2 border-emerald-500 dark:border-indigo-400 bg-white/95 dark:bg-[#111114]/95 shadow-2xl p-2.5 space-y-1 opacity-95"
+          style={{
+            left: dragState.x + 14,
+            top: dragState.y + 14,
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-emerald-700 dark:text-indigo-400">
+              {dragState.emp.numero_empleado}
+            </span>
+            <span className="text-[10px] font-medium text-[#52635B] dark:text-[#A1A1AA]">
+              Suelta en sucursal destino
+            </span>
+          </div>
+          <div className="text-xs font-semibold text-[#0F1F18] dark:text-[#FAFAFA] truncate">
+            {dragState.emp.nombre_completo}
+          </div>
+          <div className="text-[11px] text-[#52635B] dark:text-[#A1A1AA] truncate">
+            {dragState.emp.puesto} · Adscrito: {dragState.emp.sucursal_adscripcion_nombre}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
