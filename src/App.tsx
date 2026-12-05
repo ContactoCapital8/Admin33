@@ -2,6 +2,7 @@ import {
   Building2,
   Calculator,
   CalendarClock,
+  DownloadCloud,
   FileSpreadsheet,
   LayoutDashboard,
   Lock,
@@ -29,6 +30,7 @@ import { PrestamosView } from "./components/PrestamosView";
 import { RecibosImpresionView } from "./components/RecibosImpresionView";
 import { SeguridadView } from "./components/SeguridadView";
 import { SucursalesView } from "./components/SucursalesView";
+import { UpdaterModal } from "./components/UpdaterModal";
 import { CommandPalette } from "./components/ui/CommandPalette";
 import { btnClass, inputClass, selectClass, StatusBadge } from "./components/ui/primitives";
 import { useTheme } from "./components/ui/ThemeContext";
@@ -117,6 +119,7 @@ export function App() {
   const [modulo, setModulo] = useState<ModuloActivo>("DASHBOARD");
   const [sidebarCompacta, setSidebarCompacta] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [updaterOpen, setUpdaterOpen] = useState(false);
 
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [empleadosGlobal, setEmpleadosGlobal] = useState<EmpleadoResumen[]>([]);
@@ -419,6 +422,23 @@ export function App() {
               </span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setUpdaterOpen(true)}
+            className="w-full px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-950/10 text-[#52635B] hover:text-[#0F1F18] dark:bg-[#18181B] dark:hover:bg-white/[0.08] dark:border-white/10 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] flex items-center justify-center lg:justify-between gap-2 text-xs transition-colors"
+            title="Buscar actualizaciones en GitHub Releases"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <DownloadCloud className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400 shrink-0" />
+              {!sidebarCompacta && <span>Actualizar app</span>}
+            </span>
+            {!sidebarCompacta && health && (
+              <span className="font-mono text-[10px] opacity-75 tabular-nums">
+                v{health.app_version}
+              </span>
+            )}
+          </button>
         </div>
       </aside>
 
@@ -463,6 +483,16 @@ export function App() {
               <kbd className="px-1.5 py-0.5 rounded bg-[#F2FAF5] border border-emerald-950/10 font-mono text-[10px] text-[#0F1F18] dark:bg-[#18181B] dark:border-white/10 dark:text-[#FAFAFA]">
                 Ctrl+K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setUpdaterOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-950/10 bg-white hover:bg-emerald-50/80 text-xs text-[#52635B] hover:text-[#0F1F18] shadow-xs dark:shadow-none dark:border-white/10 dark:bg-[#111114] dark:hover:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] transition-colors"
+              title="Buscar actualización desde GitHub"
+            >
+              <DownloadCloud className="w-3.5 h-3.5 text-emerald-600 dark:text-indigo-400" />
+              <span className="hidden md:inline">Actualizar</span>
             </button>
 
             <button
@@ -547,6 +577,8 @@ export function App() {
           setModulo("EMPLEADOS");
         }}
       />
+
+      <UpdaterModal open={updaterOpen} onClose={() => setUpdaterOpen(false)} />
     </div>
   );
 }

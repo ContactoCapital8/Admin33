@@ -3,6 +3,7 @@ pub mod db;
 pub mod domain;
 pub mod error;
 pub mod money;
+pub mod updater;
 
 use serde::Serialize;
 use tauri::{Manager, State};
@@ -63,6 +64,8 @@ fn create_manual_backup(db: State<'_, DbManager>) -> AppResult<String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_local_data_dir()?;
             let (db_manager, _startup_snapshot) = DbManager::initialize_at(&data_dir)
@@ -130,7 +133,11 @@ pub fn run() {
             commands::crear_usuario_local,
             commands::cambiar_estado_usuario,
             commands::exportar_respaldo_cifrado,
-            commands::verificar_respaldo_cifrado
+            commands::verificar_respaldo_cifrado,
+            updater::obtener_config_actualizador,
+            updater::guardar_config_actualizador,
+            updater::verificar_actualizacion_github,
+            updater::instalar_actualizacion_github
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicación Tauri v2");

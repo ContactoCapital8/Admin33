@@ -4,6 +4,8 @@
   "description": "Permisos base para la ventana principal offline",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "updater:default",
+    "process:default"
   ]
 }
