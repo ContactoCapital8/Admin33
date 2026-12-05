@@ -13,13 +13,25 @@ use crate::domain::conciliacion::{
     obtener_conciliacion as domain_obtener_conciliacion, ConciliacionResultado, ConciliacionResumen,
 };
 use crate::domain::empleados::{
-    actualizar_empleado as domain_actualizar_empleado, crear_empleado as domain_crear_empleado,
-    dar_baja_empleado as domain_dar_baja_empleado,
+    actualizar_empleado_con_usuario as domain_actualizar_empleado_con_usuario,
+    crear_empleado_con_usuario as domain_crear_empleado_con_usuario,
+    dar_baja_empleado_con_usuario as domain_dar_baja_empleado_con_usuario,
     listar_empleados_con_filtro as domain_listar_empleados_con_filtro,
-    obtener_empleado_detalle as domain_obtener_empleado_detalle, ActualizarEmpleadoInput,
-    BajaResultado, CrearEmpleadoInput, DarBajaEmpleadoInput, EmpleadoDetalle, EmpleadoResumen,
+    obtener_empleado_detalle as domain_obtener_empleado_detalle,
+    reingresar_empleado as domain_reingresar_empleado, ActualizarEmpleadoInput, BajaResultado,
+    CrearEmpleadoInput, DarBajaEmpleadoInput, EmpleadoDetalle, EmpleadoResumen,
+    ReingresarEmpleadoInput,
 };
 use crate::domain::escpos::listar_impresoras_locales as domain_listar_impresoras_locales;
+use crate::domain::expediente::{
+    adjuntar_documento_acontecimiento as domain_adjuntar_documento_acontecimiento,
+    crear_acontecimiento_manual as domain_crear_acontecimiento_manual,
+    eliminar_acontecimiento_manual as domain_eliminar_acontecimiento_manual,
+    leer_documento_acontecimiento as domain_leer_documento_acontecimiento,
+    obtener_expediente_empleado_auditado as domain_obtener_expediente_empleado_auditado,
+    AcontecimientoDetalle, CrearAcontecimientoManualInput, DocumentoAdjunto,
+    DocumentoAdjuntoInput, DocumentoDescarga, ExpedienteEmpleado,
+};
 use crate::domain::impresion::{
     agregar_ajuste_auditado_recibo as domain_agregar_ajuste_auditado_recibo,
     crear_lote_impresion as domain_crear_lote_impresion,
@@ -37,7 +49,8 @@ use crate::domain::impresion::{
 };
 use crate::domain::incidencias::{
     confirmar_pegado_incidencias as domain_confirmar_pegado_incidencias,
-    crear_incidencia as domain_crear_incidencia, eliminar_incidencia as domain_eliminar_incidencia,
+    crear_incidencia_con_usuario as domain_crear_incidencia_con_usuario,
+    eliminar_incidencia as domain_eliminar_incidencia,
     listar_incidencias_periodo as domain_listar_incidencias_periodo,
     previsualizar_pegado_incidencias as domain_previsualizar_pegado_incidencias,
     CrearIncidenciaInput, IncidenciaDetalle, PegadoPreview,
@@ -52,6 +65,14 @@ use crate::domain::nomina::{
 use crate::domain::periodos::{
     crear_periodo as domain_crear_periodo, listar_periodos as domain_listar_periodos,
     CrearPeriodoInput, Periodo,
+};
+use crate::domain::personal_tablero::{
+    cerrar_cobertura_sucursal as domain_cerrar_cobertura_sucursal,
+    mover_empleado_permanente as domain_mover_empleado_permanente,
+    obtener_tablero_distribucion as domain_obtener_tablero_distribucion,
+    registrar_cobertura_sucursal as domain_registrar_cobertura_sucursal, CoberturaItem,
+    MoverEmpleadoPermanenteInput, MovimientoPersonalItem, RegistrarCoberturaInput,
+    TableroDistribucion,
 };
 use crate::domain::plantilla_contadora::{
     confirmar_plantilla_contadora as domain_confirmar_plantilla_contadora,
@@ -78,7 +99,8 @@ use crate::domain::reportes::{
     exportar_nomina_xlsx_periodo as domain_exportar_nomina_xlsx_periodo, ExcelExportadoInfo,
 };
 use crate::domain::salarios::{
-    cambiar_salario as domain_cambiar_salario, CambiarSalarioInput, SalarioHistorial,
+    cambiar_salario_con_usuario as domain_cambiar_salario_con_usuario, CambiarSalarioInput,
+    SalarioHistorial,
 };
 use crate::domain::seguridad::{
     cambiar_estado_usuario as domain_cambiar_estado_usuario,
@@ -192,8 +214,8 @@ pub fn crear_empleado(
     input: CrearEmpleadoInput,
 ) -> AppResult<EmpleadoDetalle> {
     db.with_conn(|conn| {
-        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
-        domain_crear_empleado(conn, input)
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_crear_empleado_con_usuario(conn, input, &actor)
     })
 }
 
@@ -204,8 +226,8 @@ pub fn actualizar_empleado(
     input: ActualizarEmpleadoInput,
 ) -> AppResult<EmpleadoDetalle> {
     db.with_conn(|conn| {
-        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
-        domain_actualizar_empleado(conn, input)
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_actualizar_empleado_con_usuario(conn, input, &actor)
     })
 }
 
@@ -216,8 +238,20 @@ pub fn dar_baja_empleado(
     input: DarBajaEmpleadoInput,
 ) -> AppResult<BajaResultado> {
     db.with_conn(|conn| {
-        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
-        domain_dar_baja_empleado(conn, input)
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_dar_baja_empleado_con_usuario(conn, input, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn reingresar_empleado(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: ReingresarEmpleadoInput,
+) -> AppResult<EmpleadoDetalle> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_reingresar_empleado(conn, input, &actor)
     })
 }
 
@@ -228,8 +262,8 @@ pub fn cambiar_salario(
     input: CambiarSalarioInput,
 ) -> AppResult<SalarioHistorial> {
     db.with_conn(|conn| {
-        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
-        domain_cambiar_salario(conn, input)
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_cambiar_salario_con_usuario(conn, input, &actor)
     })
 }
 
@@ -303,8 +337,8 @@ pub fn crear_incidencia(
     input: CrearIncidenciaInput,
 ) -> AppResult<IncidenciaDetalle> {
     db.with_conn(|conn| {
-        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
-        domain_crear_incidencia(conn, input)
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_crear_incidencia_con_usuario(conn, input, &actor)
     })
 }
 
@@ -916,5 +950,136 @@ pub fn confirmar_plantilla_contadora(
     db.with_conn(|conn| {
         let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
         domain_confirmar_plantilla_contadora(conn, input)
+    })
+}
+
+// ============================================================================
+// Etapa 7: Tablero Visual de Personal (Coberturas / Movimientos) y Expediente
+// ============================================================================
+
+#[tauri::command]
+pub fn obtener_tablero_distribucion(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    fecha_referencia: Option<String>,
+) -> AppResult<TableroDistribucion> {
+    db.with_conn(|conn| {
+        let _ = exigir_lectura(conn, &sesion)?;
+        domain_obtener_tablero_distribucion(conn, fecha_referencia.as_deref())
+    })
+}
+
+#[tauri::command]
+pub fn registrar_cobertura_sucursal(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: RegistrarCoberturaInput,
+) -> AppResult<CoberturaItem> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_registrar_cobertura_sucursal(conn, input, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn cerrar_cobertura_sucursal(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    cobertura_id: i64,
+    nuevo_estado: String,
+    motivo: String,
+) -> AppResult<CoberturaItem> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_cerrar_cobertura_sucursal(conn, cobertura_id, &nuevo_estado, &motivo, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn mover_empleado_permanente(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: MoverEmpleadoPermanenteInput,
+) -> AppResult<MovimientoPersonalItem> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_mover_empleado_permanente(conn, input, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn obtener_expediente_empleado(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    empleado_id: i64,
+    orden_asc: Option<bool>,
+) -> AppResult<ExpedienteEmpleado> {
+    db.with_conn(|conn| {
+        let es_consulta = exigir_lectura(conn, &sesion)?;
+        let actor = sesion.actor_name();
+        domain_obtener_expediente_empleado_auditado(
+            conn,
+            empleado_id,
+            orden_asc.unwrap_or(false),
+            !es_consulta,
+            &actor,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn crear_acontecimiento_manual(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: CrearAcontecimientoManualInput,
+) -> AppResult<AcontecimientoDetalle> {
+    let dir = sub_output_dir(&app, "expediente_docs")?;
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_crear_acontecimiento_manual(conn, Some(&dir), input, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn adjuntar_documento_acontecimiento(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    acontecimiento_id: i64,
+    documento: DocumentoAdjuntoInput,
+) -> AppResult<DocumentoAdjunto> {
+    let dir = sub_output_dir(&app, "expediente_docs")?;
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_adjuntar_documento_acontecimiento(conn, &dir, acontecimiento_id, documento, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn leer_documento_acontecimiento(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    documento_id: i64,
+) -> AppResult<DocumentoDescarga> {
+    let dir = sub_output_dir(&app, "expediente_docs")?;
+    db.with_conn(|conn| {
+        let es_consulta = exigir_lectura(conn, &sesion)?;
+        let actor = sesion.actor_name();
+        domain_leer_documento_acontecimiento(conn, &dir, documento_id, !es_consulta, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn eliminar_acontecimiento_manual(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    acontecimiento_id: i64,
+    motivo: String,
+) -> AppResult<()> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_eliminar_acontecimiento_manual(conn, acontecimiento_id, &motivo, &actor)
     })
 }

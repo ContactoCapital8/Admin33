@@ -3,6 +3,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::audit::registrar_auditoria;
+use crate::domain::expediente::{
+    eliminar_acontecimientos_fuente_tx, registrar_acontecimiento_tx, NuevoAcontecimientoAuto,
+};
 use crate::domain::parse_fecha_iso;
 use crate::domain::periodos::obtener_periodo;
 use crate::error::{AppError, AppResult};
@@ -239,10 +242,86 @@ pub fn listar_incidencias_periodo(
     Ok(out)
 }
 
+/// Registra automáticamente una incidencia dentro del expediente histórico del empleado.
+pub(crate) fn registrar_incidencia_en_expediente_tx(
+    tx: &rusqlite::Transaction<'_>,
+    incidencia_id: i64,
+    empleado_id: i64,
+    fecha: &str,
+    tipo: &str,
+    cantidad_centesimas: i64,
+    monto_centavos: i64,
+    descripcion: &str,
+    origen: &str,
+    usuario: &str,
+) -> AppResult<()> {
+    let cant_ent = cantidad_centesimas / 100;
+    let cant_dec = cantidad_centesimas % 100;
+    let monto_ent = monto_centavos / 100;
+    let monto_dec = monto_centavos % 100;
+
+    let mut partes = Vec::new();
+    if cantidad_centesimas > 0 {
+        partes.push(format!("Cant: {cant_ent}.{cant_dec:02}"));
+    }
+    if monto_centavos > 0 {
+        partes.push(format!("Monto: ${monto_ent}.{monto_dec:02}"));
+    }
+    if !descripcion.trim().is_empty() {
+        partes.push(descripcion.trim().to_string());
+    }
+    let desc_ev = if partes.is_empty() {
+        format!("Registro de {tipo}")
+    } else {
+        partes.join(" · ")
+    };
+
+    let titulo = match tipo {
+        "FALTA" => "Falta registrada",
+        "RETARDO" => "Retardo registrado",
+        "PERMISO_CON_GOCE" => "Permiso con goce",
+        "PERMISO_SIN_GOCE" => "Permiso sin goce",
+        "INCAPACIDAD" => "Incapacidad médica",
+        "VACACIONES" => "Vacaciones",
+        "HORA_EXTRA" | "HORA_EXTRA_SEPARADA" => "Horas extra",
+        "HORAS_TRABAJADAS" => "Horas trabajadas",
+        "PRIMA_DOMINICAL" => "Prima dominical",
+        "BONO" => "Bono registrado",
+        _ => "Incidencia laboral",
+    };
+
+    registrar_acontecimiento_tx(
+        tx,
+        NuevoAcontecimientoAuto {
+            empleado_id,
+            fecha_acontecimiento: fecha,
+            categoria: "INCIDENCIA_LABORAL",
+            subtipo: tipo,
+            titulo: &format!("{titulo} ({tipo})"),
+            descripcion: &desc_ev,
+            motivo: origen,
+            observaciones: "",
+            es_sensible: tipo == "INCAPACIDAD",
+            usuario_responsable: usuario,
+            fuente_tabla: "incidencias",
+            fuente_id: Some(incidencia_id),
+            clave_unica: format!("AUTO:incidencias:{incidencia_id}"),
+        },
+    )
+}
+
 /// Registra una incidencia manual en un periodo en estado `BORRADOR`.
 pub fn crear_incidencia(
     conn: &mut Connection,
     input: CrearIncidenciaInput,
+) -> AppResult<IncidenciaDetalle> {
+    crear_incidencia_con_usuario(conn, input, "SISTEMA_LOCAL")
+}
+
+pub fn crear_incidencia_con_usuario(
+    conn: &mut Connection,
+    input: CrearIncidenciaInput,
+    usuario: &str,
 ) -> AppResult<IncidenciaDetalle> {
     let periodo = obtener_periodo(conn, input.periodo_id)?;
     if periodo.estado != "BORRADOR" {
@@ -301,6 +380,19 @@ pub fn crear_incidencia(
     )?;
     let id = tx.last_insert_rowid();
 
+    registrar_incidencia_en_expediente_tx(
+        &tx,
+        id,
+        input.empleado_id,
+        &fecha,
+        &tipo,
+        input.cantidad_centesimas,
+        input.monto_centavos,
+        &descripcion,
+        "MANUAL",
+        usuario,
+    )?;
+
     let nuevo_json = serde_json::json!({
         "empleado_id": input.empleado_id,
         "periodo_id": input.periodo_id,
@@ -321,7 +413,7 @@ pub fn crear_incidencia(
         "Registro manual de incidencia",
         None,
         Some(&nuevo_json),
-        "SISTEMA_LOCAL",
+        usuario,
     )?;
     tx.commit()?;
 
@@ -351,6 +443,7 @@ pub fn eliminar_incidencia(
     }
 
     let tx = conn.transaction()?;
+    eliminar_acontecimientos_fuente_tx(&tx, "incidencias", incidencia_id)?;
     tx.execute(
         "DELETE FROM incidencias WHERE id = ?1",
         params![incidencia_id],
@@ -590,6 +683,19 @@ pub fn confirmar_pegado_incidencias(
                 fila.monto_centavos,
                 fila.descripcion
             ],
+        )?;
+        let inc_id = tx.last_insert_rowid();
+        registrar_incidencia_en_expediente_tx(
+            &tx,
+            inc_id,
+            emp_id,
+            &fila.fecha,
+            &fila.tipo,
+            fila.cantidad_centesimas,
+            fila.monto_centavos,
+            &fila.descripcion,
+            "EXCEL_PEGADO",
+            "SISTEMA_LOCAL",
         )?;
     }
 

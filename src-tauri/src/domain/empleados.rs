@@ -2,7 +2,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::audit::registrar_auditoria;
+use crate::domain::expediente::{registrar_acontecimiento_tx, NuevoAcontecimientoAuto};
 use crate::domain::parse_fecha_iso;
+use crate::domain::personal_tablero::{registrar_movimiento_tx, NuevoMovimientoTx};
 use crate::domain::recurrentes::{listar_recurrentes_empleado, ConceptoRecurrente};
 use crate::domain::salarios::{
     calcular_sueldo_diario_centavos, listar_historial_salarios, SalarioHistorial,
@@ -108,6 +110,26 @@ pub struct DarBajaEmpleadoInput {
     pub empleado_id: i64,
     pub fecha_baja: String,
     pub motivo_baja: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReingresarEmpleadoInput {
+    pub empleado_id: i64,
+    pub fecha_reingreso: String,
+    pub sucursal_id: i64,
+    pub patron: String,
+    pub puesto: String,
+    pub esquema_pago: String,
+    pub monto_tarjeta_fijo_centavos: i64,
+    #[serde(default = "default_modalidad_sueldo")]
+    pub modalidad_sueldo: String,
+    #[serde(default)]
+    pub tarifa_hora_centavos: i64,
+    pub sueldo_base_centavos: i64,
+    pub dias_periodo_referencia: Option<i64>,
+    pub motivo: String,
+    #[serde(default)]
+    pub observaciones: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -352,6 +374,15 @@ pub fn crear_empleado(
     conn: &mut Connection,
     input: CrearEmpleadoInput,
 ) -> AppResult<EmpleadoDetalle> {
+    crear_empleado_con_usuario(conn, input, "SISTEMA_LOCAL")
+}
+
+/// Crea un empleado nuevo junto con su salario vigente inicial y acontecimiento de ingreso de forma atómica.
+pub fn crear_empleado_con_usuario(
+    conn: &mut Connection,
+    input: CrearEmpleadoInput,
+    usuario: &str,
+) -> AppResult<EmpleadoDetalle> {
     let (numero_empleado, nombre_completo, puesto) =
         validar_campos_basicos(&input.numero_empleado, &input.nombre_completo, &input.puesto)?;
     let patron = validar_patron(&input.patron)?;
@@ -398,28 +429,28 @@ pub fn crear_empleado(
 
     let tx = conn.transaction()?;
 
-    let suc_activa: Option<i64> = tx
+    let suc_row: Option<(i64, String)> = tx
         .query_row(
-            "SELECT activa FROM sucursales WHERE id = ?1",
+            "SELECT activa, nombre FROM sucursales WHERE id = ?1",
             params![input.sucursal_id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
 
-    match suc_activa {
+    let suc_nombre = match suc_row {
         None => {
             return Err(AppError::NoEncontrado(format!(
                 "Sucursal con id {} no encontrada",
                 input.sucursal_id
             )));
         }
-        Some(0) => {
+        Some((0, _)) => {
             return Err(AppError::ReglaNegocio(
                 "No se puede dar de alta un empleado en una sucursal inactiva".into(),
             ));
         }
-        Some(_) => {}
-    }
+        Some((_, nom)) => nom,
+    };
 
     tx.execute(
         "INSERT INTO empleados (
@@ -461,6 +492,45 @@ pub fn crear_empleado(
         ],
     )?;
 
+    let mov_id = registrar_movimiento_tx(
+        &tx,
+        NuevoMovimientoTx {
+            empleado_id,
+            tipo_movimiento: "ALTA",
+            sucursal_origen_id: None,
+            sucursal_destino_id: Some(input.sucursal_id),
+            puesto_anterior: None,
+            puesto_nuevo: Some(&puesto),
+            patron_anterior: None,
+            patron_nuevo: Some(&patron),
+            fecha_movimiento: &fecha_ingreso_str,
+            motivo: "Alta inicial en catálogo",
+            observaciones: "",
+            usuario_responsable: usuario,
+        },
+    )?;
+
+    registrar_acontecimiento_tx(
+        &tx,
+        NuevoAcontecimientoAuto {
+            empleado_id,
+            fecha_acontecimiento: &fecha_ingreso_str,
+            categoria: "MOVIMIENTO_LABORAL",
+            subtipo: "ALTA",
+            titulo: "Ingreso a la empresa",
+            descripcion: &format!(
+                "Alta en sucursal {suc_nombre} como {puesto} (Patrón {patron}, esquema {esquema_pago})"
+            ),
+            motivo: "Alta inicial",
+            observaciones: "",
+            es_sensible: false,
+            usuario_responsable: usuario,
+            fuente_tabla: "movimientos_personal",
+            fuente_id: Some(mov_id),
+            clave_unica: format!("AUTO:empleados:alta:{empleado_id}"),
+        },
+    )?;
+
     let nuevo_json = serde_json::json!({
         "numero_empleado": numero_empleado,
         "nombre_completo": nombre_completo,
@@ -484,7 +554,7 @@ pub fn crear_empleado(
         "Alta de empleado y salario inicial",
         None,
         Some(&nuevo_json),
-        "SISTEMA_LOCAL",
+        usuario,
     )?;
     tx.commit()?;
 
@@ -496,6 +566,14 @@ pub fn crear_empleado(
 pub fn actualizar_empleado(
     conn: &mut Connection,
     input: ActualizarEmpleadoInput,
+) -> AppResult<EmpleadoDetalle> {
+    actualizar_empleado_con_usuario(conn, input, "SISTEMA_LOCAL")
+}
+
+pub fn actualizar_empleado_con_usuario(
+    conn: &mut Connection,
+    input: ActualizarEmpleadoInput,
+    usuario: &str,
 ) -> AppResult<EmpleadoDetalle> {
     let anterior = obtener_empleado_resumen(conn, input.id)?;
     if anterior.estado != "ACTIVO" {
@@ -521,27 +599,27 @@ pub fn actualizar_empleado(
 
     let tx = conn.transaction()?;
 
-    let suc_activa: Option<i64> = tx
+    let suc_row: Option<(i64, String)> = tx
         .query_row(
-            "SELECT activa FROM sucursales WHERE id = ?1",
+            "SELECT activa, nombre FROM sucursales WHERE id = ?1",
             params![input.sucursal_id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    match suc_activa {
+    let dest_suc_nom = match suc_row {
         None => {
             return Err(AppError::NoEncontrado(format!(
                 "Sucursal con id {} no encontrada",
                 input.sucursal_id
             )));
         }
-        Some(0) => {
+        Some((0, _)) => {
             return Err(AppError::ReglaNegocio(
                 "No se puede reasignar un empleado a una sucursal inactiva".into(),
             ));
         }
-        Some(_) => {}
-    }
+        Some((_, nom)) => nom,
+    };
 
     tx.execute(
         "UPDATE empleados
@@ -571,6 +649,153 @@ pub fn actualizar_empleado(
         ],
     )?;
 
+    let hoy = chrono::Local::now().format("%Y-%m-%d").to_string();
+    if anterior.sucursal_id != input.sucursal_id {
+        let mid = registrar_movimiento_tx(
+            &tx,
+            NuevoMovimientoTx {
+                empleado_id: input.id,
+                tipo_movimiento: "CAMBIO_SUCURSAL",
+                sucursal_origen_id: Some(anterior.sucursal_id),
+                sucursal_destino_id: Some(input.sucursal_id),
+                puesto_anterior: None,
+                puesto_nuevo: None,
+                patron_anterior: None,
+                patron_nuevo: None,
+                fecha_movimiento: &hoy,
+                motivo: "Actualización de ficha de empleado",
+                observaciones: "",
+                usuario_responsable: usuario,
+            },
+        )?;
+        registrar_acontecimiento_tx(
+            &tx,
+            NuevoAcontecimientoAuto {
+                empleado_id: input.id,
+                fecha_acontecimiento: &hoy,
+                categoria: "MOVIMIENTO_LABORAL",
+                subtipo: "CAMBIO_SUCURSAL",
+                titulo: &format!("Cambio de adscripción a {dest_suc_nom}"),
+                descripcion: &format!(
+                    "Adscripción permanente actualizada de {} a {}",
+                    anterior.sucursal_nombre, dest_suc_nom
+                ),
+                motivo: "Actualización de ficha de empleado",
+                observaciones: "",
+                es_sensible: false,
+                usuario_responsable: usuario,
+                fuente_tabla: "movimientos_personal",
+                fuente_id: Some(mid),
+                clave_unica: format!("AUTO:movimientos_personal:{mid}"),
+            },
+        )?;
+    }
+
+    if anterior.puesto != puesto {
+        let mid = registrar_movimiento_tx(
+            &tx,
+            NuevoMovimientoTx {
+                empleado_id: input.id,
+                tipo_movimiento: "CAMBIO_PUESTO",
+                sucursal_origen_id: None,
+                sucursal_destino_id: None,
+                puesto_anterior: Some(&anterior.puesto),
+                puesto_nuevo: Some(&puesto),
+                patron_anterior: None,
+                patron_nuevo: None,
+                fecha_movimiento: &hoy,
+                motivo: "Actualización de ficha de empleado",
+                observaciones: "",
+                usuario_responsable: usuario,
+            },
+        )?;
+        registrar_acontecimiento_tx(
+            &tx,
+            NuevoAcontecimientoAuto {
+                empleado_id: input.id,
+                fecha_acontecimiento: &hoy,
+                categoria: "MOVIMIENTO_LABORAL",
+                subtipo: "CAMBIO_PUESTO",
+                titulo: &format!("Cambio de puesto: {puesto}"),
+                descripcion: &format!("Puesto anterior: {} -> Nuevo: {puesto}", anterior.puesto),
+                motivo: "Actualización de ficha de empleado",
+                observaciones: "",
+                es_sensible: false,
+                usuario_responsable: usuario,
+                fuente_tabla: "movimientos_personal",
+                fuente_id: Some(mid),
+                clave_unica: format!("AUTO:movimientos_personal:{mid}"),
+            },
+        )?;
+    }
+
+    if anterior.patron != patron {
+        let mid = registrar_movimiento_tx(
+            &tx,
+            NuevoMovimientoTx {
+                empleado_id: input.id,
+                tipo_movimiento: "CAMBIO_PATRON",
+                sucursal_origen_id: None,
+                sucursal_destino_id: None,
+                puesto_anterior: None,
+                puesto_nuevo: None,
+                patron_anterior: Some(&anterior.patron),
+                patron_nuevo: Some(&patron),
+                fecha_movimiento: &hoy,
+                motivo: "Actualización de ficha de empleado",
+                observaciones: "",
+                usuario_responsable: usuario,
+            },
+        )?;
+        registrar_acontecimiento_tx(
+            &tx,
+            NuevoAcontecimientoAuto {
+                empleado_id: input.id,
+                fecha_acontecimiento: &hoy,
+                categoria: "MOVIMIENTO_LABORAL",
+                subtipo: "CAMBIO_PATRON",
+                titulo: &format!("Cambio de patrón a {patron}"),
+                descripcion: &format!("Patrón anterior: {} -> Nuevo: {patron}", anterior.patron),
+                motivo: "Actualización de ficha de empleado",
+                observaciones: "",
+                es_sensible: false,
+                usuario_responsable: usuario,
+                fuente_tabla: "movimientos_personal",
+                fuente_id: Some(mid),
+                clave_unica: format!("AUTO:movimientos_personal:{mid}"),
+            },
+        )?;
+    }
+
+    if anterior.esquema_pago != esquema_pago
+        || anterior.monto_tarjeta_fijo_centavos != monto_tarjeta_fijo_centavos
+        || anterior.modalidad_sueldo != modalidad_sueldo
+        || anterior.tarifa_hora_centavos != tarifa_hora_centavos
+    {
+        let ts_ms = chrono::Local::now().timestamp_millis();
+        registrar_acontecimiento_tx(
+            &tx,
+            NuevoAcontecimientoAuto {
+                empleado_id: input.id,
+                fecha_acontecimiento: &hoy,
+                categoria: "INFORMACION_ECONOMICA",
+                subtipo: "CAMBIO_ESQUEMA_PAGO",
+                titulo: "Actualización de esquema / condiciones de pago",
+                descripcion: &format!(
+                    "Esquema: {} -> {esquema_pago} | Modalidad: {} -> {modalidad_sueldo}",
+                    anterior.esquema_pago, anterior.modalidad_sueldo
+                ),
+                motivo: "Actualización de ficha de empleado",
+                observaciones: "",
+                es_sensible: false,
+                usuario_responsable: usuario,
+                fuente_tabla: "empleados",
+                fuente_id: Some(input.id),
+                clave_unica: format!("AUTO:empleados:esquema:{}:{ts_ms}", input.id),
+            },
+        )?;
+    }
+
     let anterior_json = serde_json::to_string(&anterior).ok();
     let nuevo_json = serde_json::json!({
         "numero_empleado": numero_empleado,
@@ -593,7 +818,7 @@ pub fn actualizar_empleado(
         "Actualización de datos / esquema de pago de empleado",
         anterior_json.as_deref(),
         Some(&nuevo_json),
-        "SISTEMA_LOCAL",
+        usuario,
     )?;
     tx.commit()?;
 
@@ -609,6 +834,14 @@ pub fn actualizar_empleado(
 pub fn dar_baja_empleado(
     conn: &mut Connection,
     input: DarBajaEmpleadoInput,
+) -> AppResult<BajaResultado> {
+    dar_baja_empleado_con_usuario(conn, input, "SISTEMA_LOCAL")
+}
+
+pub fn dar_baja_empleado_con_usuario(
+    conn: &mut Connection,
+    input: DarBajaEmpleadoInput,
+    usuario: &str,
 ) -> AppResult<BajaResultado> {
     let motivo = input.motivo_baja.trim().to_string();
     if motivo.is_empty() {
@@ -694,6 +927,54 @@ pub fn dar_baja_empleado(
         saldo_prestamos_congelado_centavos,
     };
 
+    // Cancelar coberturas activas/programadas si el empleado causa baja.
+    tx.execute(
+        "UPDATE coberturas_sucursal
+         SET estado = 'CANCELADA', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE empleado_id = ?1 AND estado IN ('ACTIVA', 'PROGRAMADA')",
+        params![input.empleado_id],
+    )?;
+
+    let mov_id = registrar_movimiento_tx(
+        &tx,
+        NuevoMovimientoTx {
+            empleado_id: input.empleado_id,
+            tipo_movimiento: "BAJA",
+            sucursal_origen_id: Some(empleado.sucursal_id),
+            sucursal_destino_id: None,
+            puesto_anterior: Some(&empleado.puesto),
+            puesto_nuevo: None,
+            patron_anterior: Some(&empleado.patron),
+            patron_nuevo: None,
+            fecha_movimiento: &fecha_baja_str,
+            motivo: &motivo,
+            observaciones: "",
+            usuario_responsable: usuario,
+        },
+    )?;
+
+    registrar_acontecimiento_tx(
+        &tx,
+        NuevoAcontecimientoAuto {
+            empleado_id: input.empleado_id,
+            fecha_acontecimiento: &fecha_baja_str,
+            categoria: "MOVIMIENTO_LABORAL",
+            subtipo: "BAJA",
+            titulo: "Baja laboral",
+            descripcion: &format!(
+                "Baja registrada en {} ({}). Préstamos congelados: {prestamos_congelados}",
+                empleado.sucursal_nombre, empleado.puesto
+            ),
+            motivo: &motivo,
+            observaciones: "",
+            es_sensible: false,
+            usuario_responsable: usuario,
+            fuente_tabla: "movimientos_personal",
+            fuente_id: Some(mov_id),
+            clave_unica: format!("AUTO:empleados:baja:{}:{fecha_baja_str}", input.empleado_id),
+        },
+    )?;
+
     let anterior_json = serde_json::to_string(&empleado).ok();
     let nuevo_json = serde_json::to_string(&resultado).ok();
 
@@ -705,9 +986,191 @@ pub fn dar_baja_empleado(
         &motivo,
         anterior_json.as_deref(),
         nuevo_json.as_deref(),
-        "SISTEMA_LOCAL",
+        usuario,
     )?;
 
     tx.commit()?;
     Ok(resultado)
+}
+
+/// Reingresa a un empleado previamente dado de BAJA preservando su historial salarial y trayectoria previa.
+pub fn reingresar_empleado(
+    conn: &mut Connection,
+    input: ReingresarEmpleadoInput,
+    usuario: &str,
+) -> AppResult<EmpleadoDetalle> {
+    let motivo = input.motivo.trim().to_string();
+    if motivo.is_empty() {
+        return Err(AppError::Validacion(
+            "El motivo de reingreso es obligatorio".into(),
+        ));
+    }
+    let fecha_reingreso = parse_fecha_iso(&input.fecha_reingreso, "fecha_reingreso")?;
+    let fecha_reingreso_str = fecha_reingreso.format("%Y-%m-%d").to_string();
+    let patron = validar_patron(&input.patron)?;
+    let puesto = input.puesto.trim().to_string();
+    if puesto.is_empty() {
+        return Err(AppError::Validacion("El puesto es obligatorio".into()));
+    }
+    let (esquema_pago, monto_tarjeta_fijo_centavos) =
+        validar_esquema_pago(&input.esquema_pago, input.monto_tarjeta_fijo_centavos)?;
+    let (modalidad_sueldo, tarifa_hora_centavos) =
+        validar_modalidad_sueldo(&input.modalidad_sueldo, input.tarifa_hora_centavos)?;
+
+    let sueldo_base_efectivo = if modalidad_sueldo == "POR_HORA" && input.sueldo_base_centavos <= 0 {
+        tarifa_hora_centavos.checked_mul(48).unwrap_or(tarifa_hora_centavos)
+    } else {
+        input.sueldo_base_centavos
+    };
+    if sueldo_base_efectivo <= 0 {
+        return Err(AppError::Validacion(
+            "El sueldo base de reingreso debe ser mayor a cero".into(),
+        ));
+    }
+    let dias = input.dias_periodo_referencia.unwrap_or(15);
+    let sueldo_diario = calcular_sueldo_diario_centavos(sueldo_base_efectivo, dias)?;
+
+    let anterior = obtener_empleado_resumen(conn, input.empleado_id)?;
+    if anterior.estado != "BAJA" {
+        return Err(AppError::ReglaNegocio(
+            "Solo se puede registrar reingreso a empleados en estado BAJA".into(),
+        ));
+    }
+    if let Some(ref f_baja_str) = anterior.fecha_baja {
+        let f_baja = parse_fecha_iso(f_baja_str, "fecha_baja")?;
+        if fecha_reingreso < f_baja {
+            return Err(AppError::Validacion(format!(
+                "La fecha de reingreso ({fecha_reingreso_str}) no puede ser anterior a la baja ({f_baja_str})"
+            )));
+        }
+    }
+
+    let obs = input.observaciones.trim().to_string();
+    let tx = conn.transaction()?;
+
+    let suc_row: Option<(i64, String)> = tx
+        .query_row(
+            "SELECT activa, nombre FROM sucursales WHERE id = ?1",
+            params![input.sucursal_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let suc_nom = match suc_row {
+        None => {
+            return Err(AppError::NoEncontrado(format!(
+                "Sucursal {} no encontrada",
+                input.sucursal_id
+            )));
+        }
+        Some((0, _)) => {
+            return Err(AppError::ReglaNegocio(
+                "No se puede reingresar un empleado a una sucursal inactiva".into(),
+            ));
+        }
+        Some((_, nom)) => nom,
+    };
+
+    tx.execute(
+        "UPDATE empleados
+         SET estado = 'ACTIVO', fecha_baja = NULL, motivo_baja = NULL,
+             sucursal_id = ?1, patron = ?2, puesto = ?3, esquema_pago = ?4,
+             monto_tarjeta_fijo_centavos = ?5, modalidad_sueldo = ?6, tarifa_hora_centavos = ?7,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?8",
+        params![
+            input.sucursal_id,
+            patron,
+            puesto,
+            esquema_pago,
+            monto_tarjeta_fijo_centavos,
+            modalidad_sueldo,
+            tarifa_hora_centavos,
+            input.empleado_id
+        ],
+    )?;
+
+    // Garantizar Candado 2 cerrando cualquier vigencia abierta residual y creando la nueva vigencia de reingreso
+    tx.execute(
+        "UPDATE salarios_historial
+         SET fecha_fin = CASE WHEN fecha_inicio > ?1 THEN fecha_inicio ELSE ?1 END
+         WHERE empleado_id = ?2 AND fecha_fin IS NULL",
+        params![fecha_reingreso_str, input.empleado_id],
+    )?;
+    tx.execute(
+        "INSERT INTO salarios_historial (
+            empleado_id, sueldo_base_centavos, sueldo_diario_centavos,
+            fecha_inicio, fecha_fin, motivo_cambio
+         ) VALUES (?1, ?2, ?3, ?4, NULL, ?5)",
+        params![
+            input.empleado_id,
+            sueldo_base_efectivo,
+            sueldo_diario,
+            fecha_reingreso_str,
+            format!("Reingreso: {motivo}")
+        ],
+    )?;
+
+    let mov_id = registrar_movimiento_tx(
+        &tx,
+        NuevoMovimientoTx {
+            empleado_id: input.empleado_id,
+            tipo_movimiento: "REINGRESO",
+            sucursal_origen_id: Some(anterior.sucursal_id),
+            sucursal_destino_id: Some(input.sucursal_id),
+            puesto_anterior: Some(&anterior.puesto),
+            puesto_nuevo: Some(&puesto),
+            patron_anterior: Some(&anterior.patron),
+            patron_nuevo: Some(&patron),
+            fecha_movimiento: &fecha_reingreso_str,
+            motivo: &motivo,
+            observaciones: &obs,
+            usuario_responsable: usuario,
+        },
+    )?;
+
+    registrar_acontecimiento_tx(
+        &tx,
+        NuevoAcontecimientoAuto {
+            empleado_id: input.empleado_id,
+            fecha_acontecimiento: &fecha_reingreso_str,
+            categoria: "MOVIMIENTO_LABORAL",
+            subtipo: "REINGRESO",
+            titulo: &format!("Reingreso a {suc_nom}"),
+            descripcion: &format!(
+                "Reingreso en sucursal {suc_nom} como {puesto} (Patrón {patron}, esquema {esquema_pago})"
+            ),
+            motivo: &motivo,
+            observaciones: &obs,
+            es_sensible: false,
+            usuario_responsable: usuario,
+            fuente_tabla: "movimientos_personal",
+            fuente_id: Some(mov_id),
+            clave_unica: format!(
+                "AUTO:empleados:reingreso:{}:{mov_id}",
+                input.empleado_id
+            ),
+        },
+    )?;
+
+    registrar_auditoria(
+        &tx,
+        "empleados",
+        Some(input.empleado_id),
+        "REINGRESO_EMPLEADO",
+        &motivo,
+        Some(&serde_json::to_string(&anterior).unwrap_or_default()),
+        Some(
+            &serde_json::json!({
+                "sucursal_id": input.sucursal_id,
+                "puesto": puesto,
+                "patron": patron,
+                "fecha_reingreso": fecha_reingreso_str
+            })
+            .to_string(),
+        ),
+        usuario,
+    )?;
+
+    tx.commit()?;
+    obtener_empleado_detalle(conn, input.empleado_id)
 }

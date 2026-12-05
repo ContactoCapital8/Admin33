@@ -2,15 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Building2,
+  Clock,
   CreditCard,
   History,
   Repeat,
+  RotateCcw,
   Search,
   UserCheck,
   UserPlus,
   UserX,
 } from "lucide-react";
 import { api } from "../api/nucleo";
+import { apiEtapa7 } from "../api/etapa7";
 import {
   centavosAInputStr,
   formatCentavos,
@@ -25,6 +28,7 @@ import {
   type PatronEmpleado,
   type Sucursal,
 } from "../types/nucleo";
+import { ExpedienteTimelinePanel } from "./ExpedienteTimelinePanel";
 import { NuevoEmpleadoModal } from "./NuevoEmpleadoModal";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import {
@@ -44,9 +48,11 @@ interface Props {
   onRefreshSucursales: () => Promise<void>;
   onIrSucursales: () => void;
   focusEmpleadoId?: number | null;
+  focusTab?: TabFicha | null;
+  soloLectura?: boolean;
 }
 
-type TabFicha = "DATOS" | "SALARIOS" | "RECURRENTES" | "BAJA";
+export type TabFicha = "DATOS" | "SALARIOS" | "RECURRENTES" | "TRAYECTORIA" | "BAJA";
 
 function schemeBadgeTone(esquema: string): "amber" | "emerald" | "indigo" | "neutral" {
   if (esquema === "EFECTIVO") return "amber";
@@ -60,6 +66,8 @@ export function EmpleadosView({
   onRefreshSucursales,
   onIrSucursales,
   focusEmpleadoId,
+  focusTab,
+  soloLectura = false,
 }: Props) {
   const [empleados, setEmpleados] = useState<EmpleadoResumen[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
@@ -129,6 +137,12 @@ export function EmpleadosView({
       setSelectedId(focusEmpleadoId);
     }
   }, [focusEmpleadoId]);
+
+  useEffect(() => {
+    if (focusTab) {
+      setTab(focusTab);
+    }
+  }, [focusTab, focusEmpleadoId]);
 
   useEffect(() => {
     if (selectedId !== null) {
@@ -441,7 +455,8 @@ export function EmpleadosView({
                       label: `Programación (${detalle.empleado.recurrentes_activos_count})`,
                       icon: Repeat,
                     },
-                    { key: "BAJA", label: "Baja y Propagación", icon: UserX },
+                    { key: "TRAYECTORIA", label: "Trayectoria", icon: Clock },
+                    { key: "BAJA", label: "Baja / Reingreso", icon: UserX },
                   ] as const
                 ).map(({ key, label, icon: Icon }) => (
                   <button
@@ -497,13 +512,27 @@ export function EmpleadosView({
                     }}
                   />
                 )}
+                {tab === "TRAYECTORIA" && (
+                  <ExpedienteTimelinePanel
+                    empleadoId={detalle.empleado.id}
+                    soloLectura={soloLectura}
+                  />
+                )}
                 {tab === "BAJA" && (
                   <BajaPanel
                     detalle={detalle}
+                    sucursales={sucursales}
+                    soloLectura={soloLectura}
                     onBajaAplicada={async (res) => {
                       notifySuccess(
                         `Baja aplicada (${res.fecha_baja}): ${res.salarios_cerrados} salario cerrado, ${res.recurrentes_cerrados} programación(es) cerrada(s), ${res.prestamos_congelados} préstamo(s) congelado(s).`
                       );
+                      await onRefreshSucursales();
+                      await cargarEmpleados();
+                      await cargarDetalle(detalle.empleado.id);
+                    }}
+                    onReingresoAplicado={async (msg) => {
+                      notifySuccess(msg);
                       await onRefreshSucursales();
                       await cargarEmpleados();
                       await cargarDetalle(detalle.empleado.id);
@@ -1295,35 +1324,222 @@ function RecurrentesPanel({
 
 function BajaPanel({
   detalle,
+  sucursales,
+  soloLectura,
   onBajaAplicada,
+  onReingresoAplicado,
 }: {
   detalle: EmpleadoDetalle;
+  sucursales: Sucursal[];
+  soloLectura: boolean;
   onBajaAplicada: (res: BajaResultado) => Promise<void>;
+  onReingresoAplicado: (msg: string) => Promise<void>;
 }) {
   const emp = detalle.empleado;
   const [fechaBaja, setFechaBaja] = useState(hoyIso());
   const [motivoBaja, setMotivoBaja] = useState("");
   const [confirmado, setConfirmado] = useState(false);
+
+  // Estado de reingreso
+  const [mostrarReingreso, setMostrarReingreso] = useState(false);
+  const [fechaReingreso, setFechaReingreso] = useState(hoyIso());
+  const [reSucId, setReSucId] = useState(emp.sucursal_id);
+  const [rePatron, setRePatron] = useState<PatronEmpleado>(emp.patron);
+  const [rePuesto, setRePuesto] = useState(emp.puesto);
+  const [reSueldoPesos, setReSueldoPesos] = useState(
+    emp.sueldo_base_vigente_centavos
+      ? centavosAInputStr(emp.sueldo_base_vigente_centavos)
+      : "2500.00"
+  );
+  const [reMotivo, setReMotivo] = useState("");
+  const [reObs, setReObs] = useState("");
+
   const [saving, setSaving] = useState(false);
   const { notifyError } = useToast();
 
+  const handleReingreso = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const sueldoCent = parsePesosACentavos(reSueldoPesos);
+    if (sueldoCent === null || sueldoCent <= 0) {
+      notifyError("Captura un sueldo base válido para el reingreso.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiEtapa7.reingresarEmpleado({
+        empleado_id: emp.id,
+        fecha_reingreso: fechaReingreso,
+        sucursal_id: reSucId,
+        patron: rePatron,
+        puesto: rePuesto,
+        esquema_pago: emp.esquema_pago,
+        monto_tarjeta_fijo_centavos: emp.monto_tarjeta_fijo_centavos,
+        modalidad_sueldo: emp.modalidad_sueldo,
+        tarifa_hora_centavos: emp.tarifa_hora_centavos,
+        sueldo_base_centavos: sueldoCent,
+        dias_periodo_referencia: 7,
+        motivo: reMotivo,
+        observaciones: reObs,
+      });
+      setMostrarReingreso(false);
+      await onReingresoAplicado(
+        `Reingreso registrado para ${emp.nombre_completo} conservando su trayectoria previa.`
+      );
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (emp.estado === "BAJA") {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 p-4 space-y-2 text-sm">
-        <p className="font-semibold text-red-800 dark:text-red-200 flex items-center gap-2">
-          <UserX className="w-4 h-4 text-red-600 dark:text-red-400" />
-          Empleado dado de BAJA
-        </p>
-        <p className="text-xs text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
-          Fecha de baja: <span className="font-mono">{emp.fecha_baja}</span> · Motivo:{" "}
-          {emp.motivo_baja}
-        </p>
-        <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
-          Saldo de préstamos congelado/pendiente:{" "}
-          <span className="font-mono text-amber-700 dark:text-amber-300">
-            {formatCentavos(emp.prestamos_activos_saldo_centavos)}
-          </span>
-        </p>
+      <div className="space-y-4">
+        <div className="rounded-lg border border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 p-4 space-y-2 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-red-800 dark:text-red-200 flex items-center gap-2">
+              <UserX className="w-4 h-4 text-red-600 dark:text-red-400" />
+              Empleado dado de BAJA
+            </p>
+            {!soloLectura && (
+              <button
+                type="button"
+                onClick={() => setMostrarReingreso((v) => !v)}
+                className={btnClass("primary", "sm")}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {mostrarReingreso ? "Ocultar formulario" : "Registrar Reingreso"}
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-[#0F1F18] dark:text-[#FAFAFA] tabular-nums">
+            Fecha de baja: <span className="font-mono">{emp.fecha_baja}</span> · Motivo:{" "}
+            {emp.motivo_baja}
+          </p>
+          <p className="text-xs text-[#52635B] dark:text-[#A1A1AA] tabular-nums">
+            Saldo de préstamos congelado/pendiente:{" "}
+            <span className="font-mono text-amber-700 dark:text-amber-300">
+              {formatCentavos(emp.prestamos_activos_saldo_centavos)}
+            </span>
+          </p>
+        </div>
+
+        {mostrarReingreso && !soloLectura && (
+          <form
+            onSubmit={(e) => void handleReingreso(e)}
+            className="rounded-lg border border-emerald-950/10 bg-[#F7FCF9] dark:border-white/10 dark:bg-[#18181B]/70 p-4 space-y-3"
+          >
+            <div className="text-xs font-semibold text-[#0F1F18] dark:text-[#FAFAFA]">
+              Reingreso laboral (preserva historial salarial y acontecimientos previos)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Fecha Reingreso *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={fechaReingreso}
+                  onChange={(e) => setFechaReingreso(e.target.value)}
+                  className={inputClass("w-full font-mono tabular-nums")}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Sucursal *
+                </label>
+                <select
+                  value={reSucId}
+                  onChange={(e) => setReSucId(Number(e.target.value))}
+                  className={`${selectClass()} w-full`}
+                >
+                  {sucursales
+                    .filter((s) => s.activa)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.codigo} — {s.nombre}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Patrón *
+                </label>
+                <select
+                  value={rePatron}
+                  onChange={(e) => setRePatron(e.target.value as PatronEmpleado)}
+                  className={`${selectClass()} w-full`}
+                >
+                  <option value="CESAR">CESAR</option>
+                  <option value="ROCIO">ROCIO</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Puesto *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={rePuesto}
+                  onChange={(e) => setRePuesto(e.target.value)}
+                  className={inputClass("w-full")}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Sueldo Base Periodo ($) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={reSueldoPesos}
+                  onChange={(e) => setReSueldoPesos(e.target.value)}
+                  className={inputClass("w-full font-mono tabular-nums")}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Motivo del reingreso *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={reMotivo}
+                  onChange={(e) => setReMotivo(e.target.value)}
+                  placeholder="Ej. Reincorporación autorizada"
+                  className={inputClass("w-full")}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[#52635B] dark:text-[#A1A1AA] mb-1">
+                  Observaciones
+                </label>
+                <input
+                  type="text"
+                  value={reObs}
+                  onChange={(e) => setReObs(e.target.value)}
+                  className={inputClass("w-full")}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button type="submit" disabled={saving} className={btnClass("primary")}>
+                <RotateCcw className="w-4 h-4" />
+                {saving ? "Procesando..." : "Confirmar Reingreso"}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     );
   }

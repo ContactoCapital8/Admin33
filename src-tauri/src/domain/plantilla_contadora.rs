@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::audit::registrar_auditoria;
 use crate::domain::conciliacion::{cell_to_centavos, cell_to_string};
 use crate::domain::empleados::listar_empleados_con_filtro;
+use crate::domain::incidencias::registrar_incidencia_en_expediente_tx;
 use crate::domain::periodos::obtener_periodo;
 use crate::domain::reportes::centavos_a_excel_num;
 use crate::error::{AppError, AppResult};
@@ -1282,7 +1283,13 @@ pub fn confirmar_plantilla_contadora(
 
     let tx = conn.transaction()?;
 
-    // Reemplazar carga anterior de PLANTILLA_CONTADORA para que la reimportación sea idempotente
+    // Reemplazar carga anterior de PLANTILLA_CONTADORA (y sus eventos ligados) para que la reimportación sea idempotente
+    tx.execute(
+        "DELETE FROM empleado_acontecimientos
+         WHERE origen = 'AUTOMATICO' AND fuente_tabla = 'incidencias'
+           AND fuente_id IN (SELECT id FROM incidencias WHERE periodo_id = ?1 AND origen = 'PLANTILLA_CONTADORA')",
+        params![input.periodo_id],
+    )?;
     tx.execute(
         "DELETE FROM incidencias WHERE periodo_id = ?1 AND origen = 'PLANTILLA_CONTADORA'",
         params![input.periodo_id],
@@ -1319,6 +1326,19 @@ pub fn confirmar_plantilla_contadora(
                 monto,
                 desc
             ],
+        )?;
+        let inc_id = tx.last_insert_rowid();
+        registrar_incidencia_en_expediente_tx(
+            &tx,
+            inc_id,
+            emp_id,
+            &periodo.fecha_inicio,
+            tipo,
+            cantidad,
+            monto,
+            desc,
+            "PLANTILLA_CONTADORA",
+            "SISTEMA_LOCAL",
         )?;
         incidencias_creadas += 1;
         Ok(())

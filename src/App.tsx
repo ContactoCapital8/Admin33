@@ -2,6 +2,7 @@ import {
   Building2,
   Calculator,
   CalendarClock,
+  Columns3,
   DownloadCloud,
   FileSpreadsheet,
   LayoutDashboard,
@@ -23,13 +24,14 @@ import { apiEtapa5 } from "./api/etapa5";
 import { AnaliticaReportesView } from "./components/AnaliticaReportesView";
 import { AuditorExcelView } from "./components/AuditorExcelView";
 import { DashboardView } from "./components/DashboardView";
-import { EmpleadosView } from "./components/EmpleadosView";
+import { EmpleadosView, type TabFicha } from "./components/EmpleadosView";
 import { IncidenciasView } from "./components/IncidenciasView";
 import { PrenominaView } from "./components/PrenominaView";
 import { PrestamosView } from "./components/PrestamosView";
 import { RecibosImpresionView } from "./components/RecibosImpresionView";
 import { SeguridadView } from "./components/SeguridadView";
 import { SucursalesView } from "./components/SucursalesView";
+import { TableroPersonalView } from "./components/TableroPersonalView";
 import { UpdaterModal } from "./components/UpdaterModal";
 import { CommandPalette } from "./components/ui/CommandPalette";
 import { btnClass, inputClass, selectClass, StatusBadge } from "./components/ui/primitives";
@@ -41,6 +43,7 @@ import type { EmpleadoResumen, Sucursal, SystemHealth } from "./types/nucleo";
 
 export type ModuloActivo =
   | "DASHBOARD"
+  | "TABLERO"
   | "EMPLEADOS"
   | "SUCURSALES"
   | "INCIDENCIAS"
@@ -61,6 +64,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "DASHBOARD", label: "Dashboard", shortcut: "Alt+1", grupo: "RESUMEN", icon: LayoutDashboard },
+  { id: "TABLERO", label: "Tablero Personal", shortcut: "Alt+T", grupo: "CATÁLOGOS", icon: Columns3 },
   { id: "EMPLEADOS", label: "Empleados", shortcut: "Alt+2", grupo: "CATÁLOGOS", icon: Users },
   { id: "SUCURSALES", label: "Sucursales", shortcut: "Alt+3", grupo: "CATÁLOGOS", icon: Building2 },
   { id: "INCIDENCIAS", label: "Incidencias", shortcut: "Alt+4", grupo: "OPERACIÓN", icon: CalendarClock },
@@ -77,9 +81,13 @@ const TITULOS: Record<ModuloActivo, { titulo: string; subtitulo: string }> = {
     titulo: "Resumen Ejecutivo del Periodo",
     subtitulo: "Dispersión Efectivo vs. Tarjeta, tendencia de costo y alertas accionables",
   },
+  TABLERO: {
+    titulo: "Tablero Visual de Distribución de Personal",
+    subtitulo: "Asigna coberturas temporales o movimientos permanentes por sucursal sin perder historial",
+  },
   EMPLEADOS: {
-    titulo: "Empleados, Salarios y Bajas",
-    subtitulo: "Fichas de personal, esquema de pago, vigencias salariales y baja con propagación",
+    titulo: "Empleados, Salarios y Trayectoria",
+    subtitulo: "Fichas de personal, esquema de pago, expediente cronológico, bajas y reingresos",
   },
   SUCURSALES: {
     titulo: "Catálogo de Sucursales",
@@ -124,6 +132,7 @@ export function App() {
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [empleadosGlobal, setEmpleadosGlobal] = useState<EmpleadoResumen[]>([]);
   const [focusEmpleadoId, setFocusEmpleadoId] = useState<number | null>(null);
+  const [focusFichaTab, setFocusFichaTab] = useState<TabFicha | null>(null);
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
   const [periodoActivoId, setPeriodoActivoId] = useState<number | null>(null);
 
@@ -187,6 +196,7 @@ export function App() {
       if (!e.altKey) return;
       const map: Record<string, ModuloActivo> = {
         "1": "DASHBOARD",
+        t: "TABLERO",
         "2": "EMPLEADOS",
         "3": "SUCURSALES",
         "4": "INCIDENCIAS",
@@ -197,7 +207,7 @@ export function App() {
         "9": "ANALITICA",
         "0": "SEGURIDAD",
       };
-      const target = map[e.key];
+      const target = map[e.key.toLowerCase()];
       if (target) {
         e.preventDefault();
         setModulo(target);
@@ -528,6 +538,18 @@ export function App() {
               onNavigateModulo={(m) => setModulo(m)}
               onJumpToEmpleado={(eid) => {
                 setFocusEmpleadoId(eid);
+                setFocusFichaTab("DATOS");
+                setModulo("EMPLEADOS");
+              }}
+            />
+          )}
+          {modulo === "TABLERO" && (
+            <TableroPersonalView
+              soloLectura={sesion?.usuario?.rol === "CONSULTA"}
+              onRefreshShell={cargarDatosShell}
+              onVerExpediente={(eid) => {
+                setFocusEmpleadoId(eid);
+                setFocusFichaTab("TRAYECTORIA");
                 setModulo("EMPLEADOS");
               }}
             />
@@ -538,6 +560,8 @@ export function App() {
               onRefreshSucursales={cargarDatosShell}
               onIrSucursales={() => setModulo("SUCURSALES")}
               focusEmpleadoId={focusEmpleadoId}
+              focusTab={focusFichaTab}
+              soloLectura={sesion?.usuario?.rol === "CONSULTA"}
             />
           )}
           {modulo === "SUCURSALES" && (

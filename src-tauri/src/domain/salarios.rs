@@ -3,6 +3,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::audit::registrar_auditoria;
+use crate::domain::expediente::{registrar_acontecimiento_tx, NuevoAcontecimientoAuto};
 use crate::domain::parse_fecha_iso;
 use crate::error::{AppError, AppResult};
 use crate::money::decimal_a_centavos;
@@ -132,6 +133,14 @@ pub fn salario_vigente_en_fecha(
 pub fn cambiar_salario(
     conn: &mut Connection,
     input: CambiarSalarioInput,
+) -> AppResult<SalarioHistorial> {
+    cambiar_salario_con_usuario(conn, input, "SISTEMA_LOCAL")
+}
+
+pub fn cambiar_salario_con_usuario(
+    conn: &mut Connection,
+    input: CambiarSalarioInput,
+    usuario: &str,
 ) -> AppResult<SalarioHistorial> {
     if input.sueldo_base_centavos <= 0 {
         return Err(AppError::Validacion(
@@ -277,6 +286,46 @@ pub fn cambiar_salario(
     })
     .to_string();
 
+    let anterior_pesos = anterior_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        .and_then(|v| v.get("sueldo_base_centavos").and_then(|n| n.as_i64()));
+    let desc_ev = match anterior_pesos {
+        Some(ant) => format!(
+            "Sueldo base actualizado de ${}.{:02} a ${}.{:02} (vigente desde {})",
+            ant / 100,
+            ant.unsigned_abs() % 100,
+            input.sueldo_base_centavos / 100,
+            input.sueldo_base_centavos.unsigned_abs() % 100,
+            nueva_fecha_str
+        ),
+        None => format!(
+            "Sueldo base fijado en ${}.{:02} (vigente desde {})",
+            input.sueldo_base_centavos / 100,
+            input.sueldo_base_centavos.unsigned_abs() % 100,
+            nueva_fecha_str
+        ),
+    };
+
+    registrar_acontecimiento_tx(
+        &tx,
+        NuevoAcontecimientoAuto {
+            empleado_id: input.empleado_id,
+            fecha_acontecimiento: &nueva_fecha_str,
+            categoria: "INFORMACION_ECONOMICA",
+            subtipo: "CAMBIO_SALARIAL",
+            titulo: "Cambio salarial",
+            descripcion: &desc_ev,
+            motivo: &motivo,
+            observaciones: "",
+            es_sensible: false,
+            usuario_responsable: usuario,
+            fuente_tabla: "salarios_historial",
+            fuente_id: Some(nuevo_id),
+            clave_unica: format!("AUTO:salarios_historial:{nuevo_id}"),
+        },
+    )?;
+
     registrar_auditoria(
         &tx,
         "salarios_historial",
@@ -285,7 +334,7 @@ pub fn cambiar_salario(
         &motivo,
         anterior_json.as_deref(),
         Some(&nuevo_json),
-        "SISTEMA_LOCAL",
+        usuario,
     )?;
 
     tx.commit()?;

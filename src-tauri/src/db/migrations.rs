@@ -19,6 +19,11 @@ const MIGRATIONS: &[Migration] = &[
         nombre: "002_patrones_horas_tarjeta_variable",
         sql: include_str!("../../migrations/002_patrones_horas_tarjeta_variable.sql"),
     },
+    Migration {
+        version: 3,
+        nombre: "003_tablero_personal_y_expediente",
+        sql: include_str!("../../migrations/003_tablero_personal_y_expediente.sql"),
+    },
 ];
 
 /// Ejecuta todas las migraciones pendientes dentro de transacciones atómicas.

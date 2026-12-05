@@ -3,11 +3,13 @@ pub mod audit;
 pub mod conciliacion;
 pub mod empleados;
 pub mod escpos;
+pub mod expediente;
 pub mod impresion;
 pub mod incidencias;
 pub mod nomina;
 pub mod pdf_recibos;
 pub mod periodos;
+pub mod personal_tablero;
 pub mod plantilla_contadora;
 pub mod prestamos;
 pub mod recurrentes;
@@ -1926,6 +1928,343 @@ mod tests {
             }
             let cerrado = cerrar_periodo(conn, per.id, "Cierre Etapa 6")?;
             assert_eq!(cerrado.estado_periodo, "CERRADO");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn etapa_7_tablero_coberturas_movimientos_expediente_y_rbac() {
+        use crate::domain::empleados::{
+            dar_baja_empleado_con_usuario, reingresar_empleado, ReingresarEmpleadoInput,
+        };
+        use crate::domain::expediente::{
+            crear_acontecimiento_manual, leer_documento_acontecimiento,
+            obtener_expediente_empleado, CrearAcontecimientoManualInput, DocumentoAdjuntoInput,
+        };
+        use crate::domain::incidencias::{crear_incidencia, CrearIncidenciaInput};
+        use crate::domain::nomina::{calcular_prenomina_periodo, cerrar_periodo};
+        use crate::domain::periodos::{crear_periodo, CrearPeriodoInput};
+        use crate::domain::personal_tablero::{
+            cerrar_cobertura_sucursal, mover_empleado_permanente, obtener_tablero_distribucion,
+            registrar_cobertura_sucursal, MoverEmpleadoPermanenteInput, RegistrarCoberturaInput,
+        };
+        use crate::domain::salarios::listar_historial_salarios;
+        use crate::domain::seguridad::{
+            crear_usuario_local, exigir_rol, iniciar_sesion_local, CrearUsuarioInput, SessionState,
+        };
+
+        let tmp = TempDir::new().unwrap();
+        let (db, _) = DbManager::initialize_at(tmp.path()).unwrap();
+        let docs_dir = tmp.path().join("expediente_docs");
+
+        db.with_conn(|conn| {
+            let suc_centro = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "CEN".into(),
+                    nombre: "Centro".into(),
+                    direccion: "Av. Hidalgo".into(),
+                },
+            )?;
+            let suc_norte = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "NOR".into(),
+                    nombre: "Norte".into(),
+                    direccion: "Blvd Norte".into(),
+                },
+            )?;
+
+            // 1. Alta automática -> genera movimiento ALTA y evento en expediente.
+            let juan = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-701".into(),
+                    nombre_completo: "Juan Pérez".into(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc_centro.id,
+                    patron: "CESAR".into(),
+                    puesto: "Cajero".into(),
+                    fecha_ingreso: "2026-01-05".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 250_000,
+                    sueldo_diario_centavos: None,
+                    dias_periodo_referencia: Some(7),
+                },
+            )?;
+
+            // 2. Cobertura temporal a Norte (2026-02-10 al 2026-02-12): NO modifica empleados.sucursal_id.
+            let cob = registrar_cobertura_sucursal(
+                conn,
+                RegistrarCoberturaInput {
+                    empleado_id: juan.empleado.id,
+                    sucursal_destino_id: suc_norte.id,
+                    fecha_inicio: "2026-02-10".into(),
+                    fecha_fin: "2026-02-12".into(),
+                    motivo: "Cubrir incapacidad temporal en Norte".into(),
+                    observaciones: "Solo 3 días".into(),
+                },
+                "admin_rh (ADMIN)",
+            )?;
+            assert_eq!(cob.sucursal_origen_id, suc_centro.id);
+            assert_eq!(cob.sucursal_destino_id, suc_norte.id);
+
+            let juan_check = obtener_empleado_detalle(conn, juan.empleado.id)?;
+            assert_eq!(juan_check.empleado.sucursal_id, suc_centro.id);
+
+            // Tablero evaluado al 2026-02-11 debe mostrar a Juan físicamente en Norte con adscripción Centro.
+            let tablero = obtener_tablero_distribucion(conn, Some("2026-02-11"))?;
+            let col_norte = tablero
+                .sucursales
+                .iter()
+                .find(|s| s.id == suc_norte.id)
+                .unwrap();
+            let card_juan = col_norte
+                .tarjetas
+                .iter()
+                .find(|t| t.id == juan.empleado.id)
+                .unwrap();
+            assert!(card_juan.es_cobertura_externa);
+            assert_eq!(card_juan.sucursal_adscripcion_id, suc_centro.id);
+            assert_eq!(card_juan.sucursal_operativa_id, suc_norte.id);
+
+            // No debe permitir movimiento permanente mientras haya cobertura activa sin cerrar.
+            assert!(mover_empleado_permanente(
+                conn,
+                MoverEmpleadoPermanenteInput {
+                    empleado_id: juan.empleado.id,
+                    sucursal_destino_id: suc_norte.id,
+                    puesto_nuevo: Some("Encargado".into()),
+                    patron_nuevo: None,
+                    fecha_movimiento: "2026-02-13".into(),
+                    motivo: "Ascenso".into(),
+                    observaciones: "".into(),
+                },
+                "admin_rh (ADMIN)",
+            )
+            .is_err());
+
+            cerrar_cobertura_sucursal(
+                conn,
+                cob.id,
+                "FINALIZADA",
+                "Concluyó cobertura de 3 días",
+                "admin_rh (ADMIN)",
+            )?;
+
+            // 3. Movimiento permanente a Norte + cambio de puesto conserva trayectoria previa.
+            let mov_perm = mover_empleado_permanente(
+                conn,
+                MoverEmpleadoPermanenteInput {
+                    empleado_id: juan.empleado.id,
+                    sucursal_destino_id: suc_norte.id,
+                    puesto_nuevo: Some("Encargado de Turno".into()),
+                    patron_nuevo: None,
+                    fecha_movimiento: "2026-02-13".into(),
+                    motivo: "Promoción a Norte".into(),
+                    observaciones: "Transferencia definitiva".into(),
+                },
+                "admin_rh (ADMIN)",
+            )?;
+            assert_eq!(mov_perm.sucursal_origen_id, Some(suc_centro.id));
+            assert_eq!(mov_perm.sucursal_destino_id, Some(suc_norte.id));
+            let juan_moved = obtener_empleado_detalle(conn, juan.empleado.id)?;
+            assert_eq!(juan_moved.empleado.sucursal_id, suc_norte.id);
+            assert_eq!(juan_moved.empleado.puesto, "Encargado de Turno");
+
+            // 4. Cambio salarial -> aparece en expediente SIN duplicar salarios_historial.
+            let _sal2 = cambiar_salario(
+                conn,
+                CambiarSalarioInput {
+                    empleado_id: juan.empleado.id,
+                    sueldo_base_centavos: 300_000,
+                    sueldo_diario_centavos: None,
+                    dias_periodo_referencia: Some(7),
+                    fecha_inicio: "2026-02-15".into(),
+                    motivo_cambio: "Aumento por promoción".into(),
+                },
+            )?;
+            assert_eq!(listar_historial_salarios(conn, juan.empleado.id)?.len(), 2);
+
+            // 5. Incidencias (Incapacidad sensible + Falta) y cierre de periodo inmutable.
+            let per = crear_periodo(
+                conn,
+                CrearPeriodoInput {
+                    codigo: "SEM-07-2026".into(),
+                    nombre: "Semana 7".into(),
+                    tipo_periodo: "SEMANAL".into(),
+                    fecha_inicio: "2026-02-16".into(),
+                    fecha_fin: "2026-02-22".into(),
+                    fecha_pago: "2026-02-23".into(),
+                    dias_periodo: 7,
+                },
+            )?;
+            let _inc_med = crear_incidencia(
+                conn,
+                CrearIncidenciaInput {
+                    empleado_id: juan.empleado.id,
+                    periodo_id: per.id,
+                    tipo: "INCAPACIDAD".into(),
+                    recibo_destino: None,
+                    fecha: "2026-02-17".into(),
+                    cantidad_centesimas: 100,
+                    monto_centavos: 0,
+                    descripcion: "Esguince lumbar diagnóstico IMSS".into(),
+                },
+            )?;
+
+            // El tablero general al 2026-02-17 NO debe filtrar el diagnóstico médico sensible.
+            let tab_inc = obtener_tablero_distribucion(conn, Some("2026-02-17"))?;
+            let col_n = tab_inc.sucursales.iter().find(|s| s.id == suc_norte.id).unwrap();
+            let card_j = col_n.tarjetas.iter().find(|t| t.id == juan.empleado.id).unwrap();
+            assert_eq!(card_j.situacion_operativa, "NO_DISPONIBLE");
+            assert!(!card_j.motivo_situacion_corto.contains("Esguince"));
+
+            let _ = calcular_prenomina_periodo(conn, per.id)?;
+            let cerrado = cerrar_periodo(conn, per.id, "Cierre semanal normal")?;
+            assert_eq!(cerrado.estado_periodo, "CERRADO");
+
+            // 6. Acontecimiento manual con documento adjunto + control de privacidad RBAC.
+            let ev_manual = crear_acontecimiento_manual(
+                conn,
+                Some(&docs_dir),
+                CrearAcontecimientoManualInput {
+                    empleado_id: juan.empleado.id,
+                    fecha_acontecimiento: "2026-02-20".into(),
+                    categoria: "SITUACION_ADMINISTRATIVA".into(),
+                    subtipo: "CONFLICTO_CLIENTE".into(),
+                    titulo: "Aclaración con cliente en caja 2".into(),
+                    descripcion: "Detalle confidencial del incidente".into(),
+                    motivo: "Reporte gerencial".into(),
+                    observaciones: "Se realizó seguimiento".into(),
+                    es_sensible: false, // debe marcarse sensible automáticamente por subtipo
+                    documento: Some(DocumentoAdjuntoInput {
+                        nombre_archivo: "acta_aclaracion.txt".into(),
+                        bytes: b"Acta administrativa interna".to_vec(),
+                        mime_type: Some("text/plain".into()),
+                    }),
+                },
+                "supervisor (NOMINA)",
+            )?;
+            assert_eq!(ev_manual.origen, "MANUAL");
+            assert!(ev_manual.es_sensible);
+            assert_eq!(ev_manual.documentos.len(), 1);
+            let doc_id = ev_manual.documentos[0].id;
+
+            // Baja conserva historial y Reingreso conserva trayectoria previa sin tocar periodos cerrados.
+            dar_baja_empleado_con_usuario(
+                conn,
+                DarBajaEmpleadoInput {
+                    empleado_id: juan.empleado.id,
+                    fecha_baja: "2026-02-25".into(),
+                    motivo_baja: "Renuncia voluntaria".into(),
+                },
+                "admin_rh (ADMIN)",
+            )?;
+            let exp_baja = obtener_expediente_empleado(conn, juan.empleado.id, false, true)?;
+            assert_eq!(exp_baja.estado, "BAJA");
+            assert!(exp_baja.acontecimientos.len() >= 6);
+
+            let reing = reingresar_empleado(
+                conn,
+                ReingresarEmpleadoInput {
+                    empleado_id: juan.empleado.id,
+                    fecha_reingreso: "2026-03-01".into(),
+                    sucursal_id: suc_centro.id,
+                    patron: "CESAR".into(),
+                    puesto: "Cajero Senior".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
+                    sueldo_base_centavos: 320_000,
+                    dias_periodo_referencia: Some(7),
+                    motivo: "Reincorporación acordada".into(),
+                    observaciones: "Regresa a sucursal Centro".into(),
+                },
+                "admin_rh (ADMIN)",
+            )?;
+            assert_eq!(reing.empleado.estado, "ACTIVO");
+            assert_eq!(reing.empleado.sucursal_id, suc_centro.id);
+            assert_eq!(listar_historial_salarios(conn, juan.empleado.id)?.len(), 3);
+
+            // RBAC: usuario CONSULTA NO puede modificar ni leer contenido/documentos sensibles.
+            let session = SessionState::default();
+            let _adm = crear_usuario_local(
+                conn,
+                &session,
+                CrearUsuarioInput {
+                    username: "adm".into(),
+                    nombre_completo: "Admin".into(),
+                    rol: "ADMIN".into(),
+                    password: "Password123".into(),
+                },
+            )?;
+            let _ = iniciar_sesion_local(conn, &session, "adm", "Password123")?;
+            let _cons = crear_usuario_local(
+                conn,
+                &session,
+                CrearUsuarioInput {
+                    username: "cons".into(),
+                    nombre_completo: "Consulta".into(),
+                    rol: "CONSULTA".into(),
+                    password: "Password123".into(),
+                },
+            )?;
+            let _ = iniciar_sesion_local(conn, &session, "cons", "Password123")?;
+            assert!(exigir_rol(conn, &session, &["ADMIN", "NOMINA"]).is_err());
+
+            let exp_consulta = obtener_expediente_empleado(conn, juan.empleado.id, false, false)?;
+            assert!(exp_consulta.total_sensibles_ocultos >= 2);
+            assert!(exp_consulta
+                .acontecimientos
+                .iter()
+                .any(|a| a.es_sensible && a.protegido_sensible && a.documentos.is_empty()));
+            assert!(
+                leer_documento_acontecimiento(conn, &docs_dir, doc_id, false, "cons (CONSULTA)")
+                    .is_err()
+            );
+
+            // Admin sí puede descargar el documento y ver el expediente completo sin duplicados.
+            let _ = iniciar_sesion_local(conn, &session, "adm", "Password123")?;
+            let dl = leer_documento_acontecimiento(conn, &docs_dir, doc_id, true, "adm (ADMIN)")?;
+            assert_eq!(dl.bytes, b"Acta administrativa interna");
+
+            let exp_full = obtener_expediente_empleado(conn, juan.empleado.id, true, true)?;
+            assert_eq!(exp_full.total_sensibles_ocultos, 0);
+            let mut claves = std::collections::HashSet::new();
+            for mov in &exp_full.movimientos {
+                assert!(claves.insert(mov.id));
+            }
+            assert!(exp_full
+                .movimientos
+                .iter()
+                .any(|m| m.tipo_movimiento == "REINGRESO"));
+            assert!(exp_full
+                .acontecimientos
+                .iter()
+                .any(|a| a.subtipo == "CAMBIO_SALARIAL"));
+            assert!(exp_full
+                .acontecimientos
+                .iter()
+                .any(|a| a.subtipo == "COBERTURA_TEMPORAL"));
+
+            // El recibo histórico del periodo CERRADO sigue intacto y congelado.
+            let rec_cerrado: (i64, i64) = conn.query_row(
+                "SELECT sucursal_id, congelado FROM recibos WHERE periodo_id = ?1 AND empleado_id = ?2 AND tipo_recibo = 'ORDINARIO'",
+                params![per.id, juan.empleado.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            assert_eq!(rec_cerrado, (suc_norte.id, 1));
             Ok(())
         })
         .unwrap();
