@@ -1,6 +1,6 @@
 [package]
 name = "rh-prenomina-offline"
-version = "0.2.1"
+version = "0.3.0"
 description = "Sistema de Recursos Humanos y Pre-nómina 100% offline"
 authors = ["Aris"]
 edition = "2021"

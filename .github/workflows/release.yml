@@ -32,6 +32,16 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Verify signing secret is configured
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            Write-Error "Falta el Repository Secret TAURI_SIGNING_PRIVATE_KEY en GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          }
+
       - name: Build and publish Tauri release (signed latest.json)
         uses: tauri-apps/tauri-action@v0
         env:
