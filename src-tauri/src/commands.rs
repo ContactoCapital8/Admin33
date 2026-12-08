@@ -120,6 +120,21 @@ use crate::domain::seguridad::{
     verificar_respaldo_cifrado as domain_verificar_respaldo_cifrado, CrearUsuarioInput,
     RespaldoCifradoInfo, SesionActual, SessionState, UsuarioLocal,
 };
+use crate::domain::solicitudes::{
+    adjuntar_archivo_solicitud as domain_adjuntar_archivo_solicitud,
+    cambiar_estatus_solicitud as domain_cambiar_estatus_solicitud,
+    confirmar_importacion_google_forms as domain_confirmar_importacion_google_forms,
+    eliminar_archivo_solicitud as domain_eliminar_archivo_solicitud,
+    guardar_solicitud_empleo as domain_guardar_solicitud_empleo,
+    leer_archivo_solicitud as domain_leer_archivo_solicitud,
+    listar_solicitudes_empleo as domain_listar_solicitudes_empleo,
+    obtener_solicitud_detalle as domain_obtener_solicitud_detalle,
+    previsualizar_google_forms_archivo as domain_previsualizar_google_forms_archivo,
+    vincular_empleado_a_solicitud as domain_vincular_empleado_a_solicitud,
+    ArchivoSolicitudDescarga, ArchivoSolicitudInput, FilaConfirmarGoogleForms,
+    GoogleFormsImportPreview, GuardarSolicitudInput, ResultadoImportGoogleForms,
+    SolicitudArchivo, SolicitudDetalle, TableroSolicitudesResumen,
+};
 use crate::domain::sucursales::{
     actualizar_sucursal as domain_actualizar_sucursal, crear_sucursal as domain_crear_sucursal,
     listar_sucursales as domain_listar_sucursales, ActualizarSucursalInput, CrearSucursalInput,
@@ -1232,5 +1247,149 @@ pub fn sincronizar_vacaciones_a_periodo(
     db.with_conn(|conn| {
         let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
         domain_sincronizar_vacaciones_a_periodo(conn, vacacion_id, periodo_id, &actor)
+    })
+}
+
+// ============================================================================
+// Etapa 9: Solicitudes de Empleo y Preselección (Google Forms CSV / XLSX)
+// ============================================================================
+
+#[tauri::command]
+pub fn listar_solicitudes_empleo(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    estatus: Option<String>,
+    puesto: Option<String>,
+    busqueda: Option<String>,
+) -> AppResult<TableroSolicitudesResumen> {
+    db.with_conn(|conn| {
+        exigir_lectura(conn, &sesion)?;
+        domain_listar_solicitudes_empleo(
+            conn,
+            estatus.as_deref(),
+            puesto.as_deref(),
+            busqueda.as_deref(),
+        )
+    })
+}
+
+#[tauri::command]
+pub fn obtener_solicitud_detalle(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    id: i64,
+) -> AppResult<SolicitudDetalle> {
+    db.with_conn(|conn| {
+        exigir_lectura(conn, &sesion)?;
+        domain_obtener_solicitud_detalle(conn, id)
+    })
+}
+
+#[tauri::command]
+pub fn guardar_solicitud_empleo(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    input: GuardarSolicitudInput,
+) -> AppResult<SolicitudDetalle> {
+    let dir = sub_output_dir(&app, "solicitudes_docs")?;
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_guardar_solicitud_empleo(conn, Some(&dir), input, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn cambiar_estatus_solicitud(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    id: i64,
+    estatus: String,
+    notas_reclutador: Option<String>,
+) -> AppResult<SolicitudDetalle> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_cambiar_estatus_solicitud(conn, id, &estatus, notas_reclutador.as_deref(), &actor)
+    })
+}
+
+#[tauri::command]
+pub fn adjuntar_archivo_solicitud(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    solicitud_id: i64,
+    archivo: ArchivoSolicitudInput,
+) -> AppResult<SolicitudArchivo> {
+    let dir = sub_output_dir(&app, "solicitudes_docs")?;
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_adjuntar_archivo_solicitud(conn, &dir, solicitud_id, archivo, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn leer_archivo_solicitud(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    archivo_id: i64,
+) -> AppResult<ArchivoSolicitudDescarga> {
+    let dir = sub_output_dir(&app, "solicitudes_docs")?;
+    db.with_conn(|conn| {
+        exigir_lectura(conn, &sesion)?;
+        domain_leer_archivo_solicitud(conn, &dir, archivo_id)
+    })
+}
+
+#[tauri::command]
+pub fn eliminar_archivo_solicitud(
+    app: tauri::AppHandle,
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    archivo_id: i64,
+) -> AppResult<()> {
+    let dir = sub_output_dir(&app, "solicitudes_docs")?;
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_eliminar_archivo_solicitud(conn, &dir, archivo_id, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn previsualizar_google_forms_archivo(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    bytes: Vec<u8>,
+    nombre_archivo: String,
+) -> AppResult<GoogleFormsImportPreview> {
+    db.with_conn(|conn| {
+        let _ = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_previsualizar_google_forms_archivo(conn, &bytes, &nombre_archivo)
+    })
+}
+
+#[tauri::command]
+pub fn confirmar_importacion_google_forms(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    filas: Vec<FilaConfirmarGoogleForms>,
+) -> AppResult<ResultadoImportGoogleForms> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_confirmar_importacion_google_forms(conn, filas, &actor)
+    })
+}
+
+#[tauri::command]
+pub fn vincular_empleado_a_solicitud(
+    db: State<'_, DbManager>,
+    sesion: State<'_, SessionState>,
+    solicitud_id: i64,
+    empleado_id: i64,
+) -> AppResult<SolicitudDetalle> {
+    db.with_conn(|conn| {
+        let actor = exigir_rol(conn, &sesion, &["ADMIN", "NOMINA"])?;
+        domain_vincular_empleado_a_solicitud(conn, solicitud_id, empleado_id, &actor)
     })
 }

@@ -17,6 +17,7 @@ pub mod recurrentes;
 pub mod reportes;
 pub mod salarios;
 pub mod seguridad;
+pub mod solicitudes;
 pub mod sucursales;
 pub mod vacaciones;
 
@@ -2548,6 +2549,188 @@ mod tests {
                 "admin",
             )?;
             assert_eq!(vac2_canc.estado, "CANCELADA");
+
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn etapa_9_solicitudes_empleo_y_google_forms() {
+        use crate::domain::solicitudes::{
+            adjuntar_archivo_solicitud, cambiar_estatus_solicitud,
+            confirmar_importacion_google_forms, eliminar_archivo_solicitud,
+            guardar_solicitud_empleo, leer_archivo_solicitud, listar_solicitudes_empleo,
+            obtener_solicitud_detalle, previsualizar_google_forms_archivo,
+            vincular_empleado_a_solicitud, ArchivoSolicitudInput, FilaConfirmarGoogleForms,
+            GuardarSolicitudInput,
+        };
+
+        let tmp = TempDir::new().unwrap();
+        let docs_dir = tmp.path().join("solicitudes_docs");
+        let (db, _) = DbManager::initialize_at(tmp.path()).unwrap();
+
+        db.with_conn(|conn| {
+            let suc = crear_sucursal(
+                conn,
+                CrearSucursalInput {
+                    codigo: "SUC-N".into(),
+                    nombre: "Sucursal Norte".into(),
+                    direccion: "Av Norte 10".into(),
+                },
+            )?;
+
+            // 1. Captura manual (solicitud física) + archivo adjunto
+            let manual = guardar_solicitud_empleo(
+                conn,
+                Some(&docs_dir),
+                GuardarSolicitudInput {
+                    id: None,
+                    fecha_recepcion: "2026-12-01".into(),
+                    nombre_completo: "Carlos Vega López".into(),
+                    telefono: "667-111-2233".into(),
+                    correo: "carlos@ejemplo.com".into(),
+                    puesto_aplica: "Cajero".into(),
+                    sucursal_interes_id: Some(suc.id),
+                    fuente: "SOLICITUD_FISICA".into(),
+                    estatus: "NUEVO".into(),
+                    notas_reclutador: "Entregó solicitud en tienda".into(),
+                    archivo_inicial: Some(ArchivoSolicitudInput {
+                        nombre_archivo: "solicitud_carlos.pdf".into(),
+                        bytes: b"%PDF-1.4 fake".to_vec(),
+                        mime_type: Some("application/pdf".into()),
+                        tipo_documento: "SOLICITUD".into(),
+                    }),
+                },
+                "admin",
+            )?;
+            assert_eq!(manual.archivos.len(), 1);
+            assert!(!manual.solicitud.tiene_encuesta);
+
+            // Adjuntar CV adicional, leerlo y eliminarlo
+            let cv = adjuntar_archivo_solicitud(
+                conn,
+                &docs_dir,
+                manual.solicitud.id,
+                ArchivoSolicitudInput {
+                    nombre_archivo: "cv_carlos.pdf".into(),
+                    bytes: b"CV bytes".to_vec(),
+                    mime_type: Some("application/pdf".into()),
+                    tipo_documento: "CV".into(),
+                },
+                "admin",
+            )?;
+            let leido = leer_archivo_solicitud(conn, &docs_dir, cv.id)?;
+            assert_eq!(leido.bytes, b"CV bytes");
+            eliminar_archivo_solicitud(conn, &docs_dir, cv.id, "admin")?;
+
+            // 2. Importar CSV exportado de Google Forms:
+            // - Fila 1: Carlos Vega (mismo teléfono -> COINCIDE_MANUAL para vincular encuesta)
+            // - Fila 2: María Torres (NUEVO)
+            // - Fila 3: María Torres repetida dentro del mismo archivo (DUPLICADO)
+            let csv_gf = concat!(
+                "Marca temporal,Nombre completo,Teléfono / WhatsApp,Correo electrónico,Puesto al que aplica,Sucursal de interés,¿Tiene experiencia en caja?,Disponibilidad de horario\n",
+                "02/12/2026 10:15:00,Carlos Vega López,+52 6671112233,carlos@ejemplo.com,Cajero,Sucursal Norte,Sí 2 años,Tiempo completo\n",
+                "03/12/2026 14:20:00,María Torres Pérez,6679998877,maria@ejemplo.com,Vendedora,Sucursal Norte,No pero aprende rápido,\"Lunes a Sábado, turno vespertino\"\n",
+                "03/12/2026 14:25:00,María Torres Pérez,6679998877,maria@ejemplo.com,Vendedora,Sucursal Norte,No,Vespertino\n"
+            );
+
+            let preview = previsualizar_google_forms_archivo(
+                conn,
+                csv_gf.as_bytes(),
+                "respuestas_preseleccion.csv",
+            )?;
+            assert_eq!(preview.total_filas, 3);
+            assert_eq!(preview.coincidencias_manuales_count, 1);
+            assert_eq!(preview.nuevas_count, 1);
+            assert_eq!(preview.duplicadas_count, 1);
+            assert_eq!(preview.filas[0].accion_sugerida, "VINCULAR_ENCUESTA");
+            assert_eq!(
+                preview.filas[0].solicitud_coincidente_id,
+                Some(manual.solicitud.id)
+            );
+            assert_eq!(preview.filas[1].accion_sugerida, "CREAR_NUEVO");
+            assert_eq!(preview.filas[1].sucursal_sugerida_id, Some(suc.id));
+            assert_eq!(preview.filas[1].encuesta.len(), 2);
+            assert_eq!(preview.filas[2].accion_sugerida, "OMITIR");
+
+            let confirm_rows: Vec<FilaConfirmarGoogleForms> = preview
+                .filas
+                .into_iter()
+                .map(|f| FilaConfirmarGoogleForms {
+                    fecha_recepcion: f.fecha_recepcion,
+                    marca_temporal_raw: f.marca_temporal_raw,
+                    nombre_completo: f.nombre_completo,
+                    telefono: f.telefono,
+                    correo: f.correo,
+                    puesto_aplica: f.puesto_aplica,
+                    sucursal_interes_id: f.sucursal_sugerida_id,
+                    accion: f.accion_sugerida,
+                    solicitud_destino_id: f.solicitud_coincidente_id,
+                    encuesta: f.encuesta,
+                })
+                .collect();
+
+            let res_imp = confirmar_importacion_google_forms(conn, confirm_rows, "admin")?;
+            assert_eq!(res_imp.vinculadas, 1);
+            assert_eq!(res_imp.creadas, 1);
+            assert_eq!(res_imp.omitidas, 1);
+
+            let manual_vinculado = obtener_solicitud_detalle(conn, manual.solicitud.id)?;
+            assert!(manual_vinculado.solicitud.tiene_encuesta);
+            assert_eq!(manual_vinculado.encuesta.len(), 2);
+            assert_eq!(manual_vinculado.encuesta[0].respuesta, "Sí 2 años");
+
+            // Cambiar estatus y contratar pasando a empleados
+            let ent = cambiar_estatus_solicitud(
+                conn,
+                manual.solicitud.id,
+                "ENTREVISTA",
+                Some("Excelente actitud"),
+                "admin",
+            )?;
+            assert_eq!(ent.solicitud.estatus, "ENTREVISTA");
+
+            let emp_creado = crear_empleado(
+                conn,
+                CrearEmpleadoInput {
+                    numero_empleado: "E-901".into(),
+                    nombre_completo: manual_vinculado.solicitud.nombre_completo.clone(),
+                    curp: None,
+                    rfc: None,
+                    nss: None,
+                    sucursal_id: suc.id,
+                    patron: "CESAR".into(),
+                    puesto: manual_vinculado.solicitud.puesto_aplica.clone(),
+                    fecha_ingreso: "2026-12-07".into(),
+                    esquema_pago: "EFECTIVO".into(),
+                    monto_tarjeta_fijo_centavos: 0,
+                    modalidad_sueldo: "FIJO_PERIODO".into(),
+                    tarifa_hora_centavos: 0,
+                    banco: "".into(),
+                    clabe_o_cuenta: "".into(),
+                    notas: "".into(),
+                    sueldo_base_centavos: 240_000,
+                    sueldo_diario_centavos: None,
+                    dias_periodo_referencia: Some(7),
+                },
+            )?;
+            let contratado = vincular_empleado_a_solicitud(
+                conn,
+                manual.solicitud.id,
+                emp_creado.empleado.id,
+                "admin",
+            )?;
+            assert_eq!(contratado.solicitud.estatus, "APROBADO");
+            assert_eq!(
+                contratado.solicitud.empleado_contratado_id,
+                Some(emp_creado.empleado.id)
+            );
+
+            let lista = listar_solicitudes_empleo(conn, None, None, None)?;
+            assert_eq!(lista.total, 2);
+            assert_eq!(lista.aprobados, 1);
+            assert_eq!(lista.nuevos, 1);
 
             Ok(())
         })

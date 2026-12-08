@@ -11,22 +11,36 @@ import {
   type PatronEmpleado,
   type Sucursal,
 } from "../types/nucleo";
+import type { CandidatoPrefill } from "../types/etapa9";
 import { btnClass, inputClass, selectClass } from "./ui/primitives";
 import { useToast } from "./ui/ToastContext";
 
 interface Props {
   sucursales: Sucursal[];
+  prefillCandidato?: CandidatoPrefill | null;
   onClose: () => void;
   onCreated: (detalle: EmpleadoDetalle) => Promise<void>;
 }
 
-export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
+export function NuevoEmpleadoModal({
+  sucursales,
+  prefillCandidato = null,
+  onClose,
+  onCreated,
+}: Props) {
   const activas = sucursales.filter((s) => s.activa);
+  const sucursalInicial =
+    prefillCandidato?.sucursal_id && activas.some((s) => s.id === prefillCandidato.sucursal_id)
+      ? prefillCandidato.sucursal_id
+      : activas[0]?.id ?? 0;
+
   const [numeroEmpleado, setNumeroEmpleado] = useState("");
-  const [nombreCompleto, setNombreCompleto] = useState("");
-  const [sucursalId, setSucursalId] = useState<number>(activas[0]?.id ?? 0);
+  const [nombreCompleto, setNombreCompleto] = useState(
+    prefillCandidato?.nombre_completo ?? ""
+  );
+  const [sucursalId, setSucursalId] = useState<number>(sucursalInicial);
   const [patron, setPatron] = useState<PatronEmpleado>("CESAR");
-  const [puesto, setPuesto] = useState("");
+  const [puesto, setPuesto] = useState(prefillCandidato?.puesto ?? "");
   const [fechaIngreso, setFechaIngreso] = useState(hoyIso());
   const [esquemaPago, setEsquemaPago] = useState<EsquemaPago>("EFECTIVO");
   const [tarjetaFijaPesos, setTarjetaFijaPesos] = useState("");
@@ -39,7 +53,7 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
   const [curp, setCurp] = useState("");
   const [rfc, setRfc] = useState("");
   const [nss, setNss] = useState("");
-  const [notas, setNotas] = useState("");
+  const [notas, setNotas] = useState(prefillCandidato?.notas ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -161,7 +175,9 @@ export function NuevoEmpleadoModal({ sucursales, onClose, onCreated }: Props) {
                 Alta de Empleado
               </h2>
               <p className="text-xs text-[#52635B] dark:text-[#A1A1AA]">
-                Crea el registro, su esquema de pago y su primer sueldo vigente atómicamente
+                {prefillCandidato
+                  ? `Datos precargados desde solicitud #${prefillCandidato.solicitud_id} — completa No. Empleado, esquema y sueldo`
+                  : "Crea el registro, su esquema de pago y su primer sueldo vigente atómicamente"}
               </p>
             </div>
           </div>

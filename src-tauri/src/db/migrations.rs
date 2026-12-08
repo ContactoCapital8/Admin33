@@ -29,6 +29,11 @@ const MIGRATIONS: &[Migration] = &[
         nombre: "004_agenda_y_vacaciones",
         sql: include_str!("../../migrations/004_agenda_y_vacaciones.sql"),
     },
+    Migration {
+        version: 5,
+        nombre: "005_solicitudes_empleo",
+        sql: include_str!("../../migrations/005_solicitudes_empleo.sql"),
+    },
 ];
 
 /// Ejecuta todas las migraciones pendientes dentro de transacciones atómicas.

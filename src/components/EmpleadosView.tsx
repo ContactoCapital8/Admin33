@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { api } from "../api/nucleo";
 import { apiEtapa7 } from "../api/etapa7";
+import { apiEtapa9 } from "../api/etapa9";
+import type { CandidatoPrefill } from "../types/etapa9";
 import {
   centavosAInputStr,
   formatCentavos,
@@ -50,6 +52,8 @@ interface Props {
   focusEmpleadoId?: number | null;
   focusTab?: TabFicha | null;
   soloLectura?: boolean;
+  prefillCandidato?: CandidatoPrefill | null;
+  onClearPrefillCandidato?: () => void;
 }
 
 export type TabFicha = "DATOS" | "SALARIOS" | "RECURRENTES" | "TRAYECTORIA" | "BAJA";
@@ -68,6 +72,8 @@ export function EmpleadosView({
   focusEmpleadoId,
   focusTab,
   soloLectura = false,
+  prefillCandidato = null,
+  onClearPrefillCandidato,
 }: Props) {
   const [empleados, setEmpleados] = useState<EmpleadoResumen[]>([]);
   const [filtroSucursal, setFiltroSucursal] = useState<number | "TODAS">("TODAS");
@@ -145,6 +151,12 @@ export function EmpleadosView({
   }, [focusTab, focusEmpleadoId]);
 
   useEffect(() => {
+    if (prefillCandidato && !soloLectura) {
+      setShowNuevoModal(true);
+    }
+  }, [prefillCandidato, soloLectura]);
+
+  useEffect(() => {
     if (selectedId !== null) {
       itemRefs.current[selectedId]?.scrollIntoView({ block: "nearest" });
     }
@@ -207,6 +219,17 @@ export function EmpleadosView({
   }, [filtrados, selectedId, showNuevoModal, pendingSelectId, solicitarSeleccion]);
 
   const handleCreated = async (nuevo: EmpleadoDetalle) => {
+    if (prefillCandidato) {
+      try {
+        await apiEtapa9.vincularEmpleadoASolicitud(
+          prefillCandidato.solicitud_id,
+          nuevo.empleado.id
+        );
+      } catch (err) {
+        notifyError(err);
+      }
+      onClearPrefillCandidato?.();
+    }
     await onRefreshSucursales();
     await cargarEmpleados();
     setSelectedId(nuevo.empleado.id);
@@ -556,7 +579,11 @@ export function EmpleadosView({
       {showNuevoModal && (
         <NuevoEmpleadoModal
           sucursales={sucursales}
-          onClose={() => setShowNuevoModal(false)}
+          prefillCandidato={prefillCandidato}
+          onClose={() => {
+            setShowNuevoModal(false);
+            onClearPrefillCandidato?.();
+          }}
           onCreated={handleCreated}
         />
       )}

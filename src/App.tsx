@@ -16,6 +16,7 @@ import {
   Search,
   ShieldCheck,
   Sun,
+  UserPlus,
   Users,
   Wallet,
 } from "lucide-react";
@@ -34,6 +35,7 @@ import { PrenominaView } from "./components/PrenominaView";
 import { PrestamosView } from "./components/PrestamosView";
 import { RecibosImpresionView } from "./components/RecibosImpresionView";
 import { SeguridadView } from "./components/SeguridadView";
+import { SolicitudesView } from "./components/SolicitudesView";
 import { SucursalesView } from "./components/SucursalesView";
 import { TableroPersonalView } from "./components/TableroPersonalView";
 import { UpdaterModal } from "./components/UpdaterModal";
@@ -44,11 +46,13 @@ import { useTheme } from "./components/ui/ThemeContext";
 import { useToast } from "./components/ui/ToastContext";
 import type { Periodo } from "./types/etapa2";
 import type { SesionActual } from "./types/etapa5";
+import type { CandidatoPrefill } from "./types/etapa9";
 import type { EmpleadoResumen, Sucursal, SystemHealth } from "./types/nucleo";
 
 export type ModuloActivo =
   | "DASHBOARD"
   | "TABLERO"
+  | "SOLICITUDES"
   | "AGENDA"
   | "VACACIONES"
   | "EMPLEADOS"
@@ -72,6 +76,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: "DASHBOARD", label: "Dashboard", shortcut: "Alt+1", grupo: "RESUMEN", icon: LayoutDashboard },
   { id: "TABLERO", label: "Tablero Personal", shortcut: "Alt+T", grupo: "CATÁLOGOS", icon: Columns3 },
+  { id: "SOLICITUDES", label: "Solicitudes", shortcut: "Alt+S", grupo: "OPERACIÓN", icon: UserPlus },
   { id: "AGENDA", label: "Agenda Dinámica", shortcut: "Alt+A", grupo: "OPERACIÓN", icon: CalendarDays },
   { id: "VACACIONES", label: "Vacaciones", shortcut: "Alt+V", grupo: "OPERACIÓN", icon: Palmtree },
   { id: "EMPLEADOS", label: "Empleados", shortcut: "Alt+2", grupo: "CATÁLOGOS", icon: Users },
@@ -93,6 +98,10 @@ const TITULOS: Record<ModuloActivo, { titulo: string; subtitulo: string }> = {
   TABLERO: {
     titulo: "Tablero Visual de Distribución de Personal",
     subtitulo: "Asigna coberturas temporales o movimientos permanentes por sucursal sin perder historial",
+  },
+  SOLICITUDES: {
+    titulo: "Solicitudes de Empleo y Preselección",
+    subtitulo: "Candidatos manuales, importador CSV/Excel de Google Forms, adjuntos y contratación rápida",
   },
   AGENDA: {
     titulo: "Agenda Dinámica Operativa",
@@ -152,6 +161,7 @@ export function App() {
   const [empleadosGlobal, setEmpleadosGlobal] = useState<EmpleadoResumen[]>([]);
   const [focusEmpleadoId, setFocusEmpleadoId] = useState<number | null>(null);
   const [focusFichaTab, setFocusFichaTab] = useState<TabFicha | null>(null);
+  const [prefillCandidato, setPrefillCandidato] = useState<CandidatoPrefill | null>(null);
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
   const [periodoActivoId, setPeriodoActivoId] = useState<number | null>(null);
 
@@ -238,6 +248,7 @@ export function App() {
       const map: Record<string, ModuloActivo> = {
         "1": "DASHBOARD",
         t: "TABLERO",
+        s: "SOLICITUDES",
         a: "AGENDA",
         v: "VACACIONES",
         "2": "EMPLEADOS",
@@ -658,6 +669,21 @@ export function App() {
               }}
             />
           )}
+          {modulo === "SOLICITUDES" && (
+            <SolicitudesView
+              sucursales={sucursales}
+              soloLectura={sesion?.usuario?.rol === "CONSULTA"}
+              onContratarCandidato={(prefill) => {
+                setPrefillCandidato(prefill);
+                setModulo("EMPLEADOS");
+              }}
+              onVerEmpleado={(eid) => {
+                setFocusEmpleadoId(eid);
+                setFocusFichaTab("DATOS");
+                setModulo("EMPLEADOS");
+              }}
+            />
+          )}
           {modulo === "AGENDA" && (
             <AgendaView
               sucursales={sucursales}
@@ -690,6 +716,8 @@ export function App() {
               focusEmpleadoId={focusEmpleadoId}
               focusTab={focusFichaTab}
               soloLectura={sesion?.usuario?.rol === "CONSULTA"}
+              prefillCandidato={prefillCandidato}
+              onClearPrefillCandidato={() => setPrefillCandidato(null)}
             />
           )}
           {modulo === "SUCURSALES" && (
