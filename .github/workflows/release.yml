@@ -18,7 +18,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install Rust stable
@@ -44,4 +44,3 @@ jobs:
           releaseBody: "Actualización automática para Windows. Descarga directa desde la app."
           releaseDraft: false
           prerelease: false
-          args: --config '{"bundle":{"createUpdaterArtifacts":true}}'
